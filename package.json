@@ -1,0 +1,23 @@
+{
+  "name": "halaqa",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local-first collaborative study notes with FSRS flashcards",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm run test -w @halaqa/core && npm run test -w @halaqa/sync",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "web": "npm run web -w @halaqa/app",
+    "sync:dev": "npm run dev -w @halaqa/sync"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {
+    "electron-to-chromium": "1.5.509"
+  }
+}
