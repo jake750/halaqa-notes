@@ -256,6 +256,12 @@ body {
   pointer-events: none;
 }
 
+/* what other people have selected */
+.hq-remote-selection {
+  background-color: color-mix(in srgb, var(--caret) 26%, transparent);
+  border-radius: 2px;
+}
+
 /* live carets of other people */
 .hq-caret {
   position: relative;
@@ -389,7 +395,7 @@ body {
 .hq-card-btn {
   position: absolute;
   bottom: calc(100% + 10px);
-  inset-inline-start: 50%;
+  left: 50%;
   translate: -50% 0;
   display: inline-flex;
   align-items: center;
@@ -543,4 +549,47 @@ body {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* When the tools don't fit (phones), a "more" button sits at the end over a fade,
+   then turns around to bring you back to the start. */
+.hq-tools.fade-start,
+.hq-tools.fade-end {
+  padding-inline-end: 52px;
+}
+.hq-more {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  inset-inline-end: 1px;
+  width: 58px;
+  display: grid;
+  place-items: center end;
+  padding: 0;
+  padding-inline-end: 12px;
+  border: 0;
+  border-start-end-radius: 17px;
+  border-end-end-radius: 17px;
+  background: linear-gradient(to right, transparent, var(--surface) 42%);
+  color: var(--text);
+  cursor: pointer;
+}
+[dir='rtl'] .hq-more {
+  background: linear-gradient(to left, transparent, var(--surface) 42%);
+}
+.hq-more svg {
+  width: 19px;
+  height: 19px;
+  transition: transform 300ms var(--soft, ease-out);
+}
+[dir='rtl'] .hq-more svg,
+.hq-more.is-back svg {
+  transform: scaleX(-1);
+}
+[dir='rtl'] .hq-more.is-back svg {
+  transform: none;
+}
+.hq-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
 }

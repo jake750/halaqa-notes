@@ -14,12 +14,24 @@ import { Highlight } from '@tiptap/extension-highlight';
 import { Mathematics } from '@tiptap/extension-mathematics';
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { Placeholder } from '@tiptap/extensions';
-import { common, createLowlight } from 'lowlight';
+import { createLowlight } from 'lowlight';
+import bash from 'highlight.js/lib/languages/bash';
+import c from 'highlight.js/lib/languages/c';
+import cpp from 'highlight.js/lib/languages/cpp';
+import css from 'highlight.js/lib/languages/css';
+import java from 'highlight.js/lib/languages/java';
+import javascript from 'highlight.js/lib/languages/javascript';
+import json from 'highlight.js/lib/languages/json';
+import python from 'highlight.js/lib/languages/python';
+import sql from 'highlight.js/lib/languages/sql';
+import typescript from 'highlight.js/lib/languages/typescript';
+import xml from 'highlight.js/lib/languages/xml';
 import * as Y from 'yjs';
 import { Awareness, applyAwarenessUpdate } from 'y-protocols/awareness';
 import { useDOMImperativeHandle, type DOMImperativeFactory } from 'expo/dom';
 import {
   Bold,
+  ChevronRight,
   Code2,
   Heading1,
   Heading2,
@@ -36,7 +48,7 @@ import {
   Sparkles,
   Strikethrough,
   Undo2,
-} from 'lucide-react';
+} from './icons';
 import type { EditorPalette, EditorUser, SelectionInfo } from '@halaqa/core/bridge';
 import { applyTextDiff, fromBase64, toBase64 } from '@halaqa/core/bridge';
 
@@ -55,7 +67,9 @@ interface Props {
   user: EditorUser;
   palette: EditorPalette;
   editable: boolean;
-  strings: { untitled: string; placeholder: string; makeCard: string; heading: string; done: string; mathHint: string };
+  strings: EditorStrings;
+  /** Interface direction: empty lines, the placeholder and the toolbar follow it; text blocks follow their own first letter. */
+  rtl?: boolean;
   onReady: (stateVector: string) => Promise<void>;
   onLocalUpdate: (update: string) => Promise<void>;
   onCursor: (cursor: string | null) => Promise<void>;
@@ -64,10 +78,51 @@ interface Props {
   dom?: import('expo/dom').DOMProps;
 }
 
-const lowlight = createLowlight(common);
+// The languages students paste most; lowlight's `common` set alone was ~300 KB of the bundle.
+const lowlight = createLowlight({ bash, c, cpp, css, java, javascript, json, python, sql, typescript, xml });
+
+export type ToolKey = 'undo' | 'redo' | 'h1' | 'h2' | 'bold' | 'italic' | 'strike' | 'mark' | 'bullet' | 'ordered' | 'task' | 'quote' | 'code' | 'math' | 'image' | 'hr';
+
+export interface EditorStrings {
+  untitled: string;
+  placeholder: string;
+  makeCard: string;
+  heading: string;
+  done: string;
+  mathHint: string;
+  tools: Record<ToolKey | 'toolbar' | 'more' | 'editMath', string>;
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const FALLBACK_COLOR = '#6B7280';
+
+/** Awareness comes from other devices: only a 6-digit hex colour and a short name get into the page. */
+function caretUser(u: Record<string, unknown>): { id: string; name: string; color: string } {
+  const color = typeof u.color === 'string' && HEX.test(u.color) ? u.color : FALLBACK_COLOR;
+  const name = (typeof u.name === 'string' ? u.name : '').trim().slice(0, 40) || 'Guest';
+  return { id: typeof u.id === 'string' ? u.id.slice(0, 64) : '', name, color };
+}
+
+/**
+ * ProseMirror keeps a caret widget's DOM while its key (the client) is the same, so a
+ * new name or colour would never show. Update the live carets in place instead.
+ */
+function refreshCarets(awareness: Awareness) {
+  awareness.getStates().forEach((state) => {
+    const raw = (state as { user?: Record<string, unknown> }).user;
+    if (!raw) return;
+    const u = caretUser(raw);
+    if (!u.id) return;
+    document.querySelectorAll<HTMLElement>(`.hq-caret[data-user="${CSS.escape(u.id)}"]`).forEach((caret) => {
+      caret.style.setProperty('--caret', u.color);
+      const label = caret.querySelector('.hq-caret-label');
+      if (label && label.textContent !== u.name) label.textContent = u.name;
+    });
+  });
+}
 
 export default function NoteEditor(props: Props) {
-  const { noteId, user, palette, editable, strings } = props;
+  const { noteId, user, palette, editable, strings, rtl } = props;
   const callbacks = useRef(props);
   useLayoutEffect(() => {
     callbacks.current = props;
@@ -115,20 +170,22 @@ export default function NoteEditor(props: Props) {
         CollaborationCaret.configure({
           provider: { awareness },
           user: { name: user.name, color: user.color },
-          render: (u: Record<string, unknown>) => {
+          render: (raw: Record<string, unknown>) => {
+            const u = caretUser(raw);
             const caret = document.createElement('span');
             caret.className = 'hq-caret';
-            caret.style.setProperty('--caret', String(u.color ?? '#888'));
+            caret.dataset.user = u.id;
+            caret.style.setProperty('--caret', u.color);
             const label = document.createElement('span');
             label.className = 'hq-caret-label';
-            label.textContent = String(u.name ?? '');
+            label.textContent = u.name;
             caret.append(label);
             return caret;
           },
-          selectionRender: (u: Record<string, unknown>) => ({
+          selectionRender: (raw: Record<string, unknown>) => ({
             nodeName: 'span',
             class: 'hq-remote-selection',
-            style: `background-color: ${String(u.color ?? '#888')}33`,
+            style: `--caret: ${caretUser(raw).color}`,
           }),
         }),
         TaskList,
@@ -161,6 +218,7 @@ export default function NoteEditor(props: Props) {
       },
       applyAwareness(b64: unknown) {
         applyAwarenessUpdate(awareness, fromBase64(String(b64)), 'native');
+        requestAnimationFrame(() => refreshCarets(awareness));
       },
       insertImage(src: unknown, alt: unknown) {
         editor?.chain().focus().setImage({ src: String(src), alt: String(alt ?? '') }).run();
@@ -179,7 +237,7 @@ export default function NoteEditor(props: Props) {
   );
 
   return (
-    <div className="hq-root" style={paletteVars(palette)} data-scheme={palette.scheme}>
+    <div className="hq-root" dir={rtl ? 'rtl' : 'ltr'} lang={rtl ? 'ar' : 'en'} style={paletteVars(palette)} data-scheme={palette.scheme}>
       <main className="hq-page">
         <TitleField doc={doc} noteId={noteId} placeholder={strings.untitled} editable={editable} />
         <EditorContent editor={editor} className="hq-content" />
@@ -210,6 +268,7 @@ export default function NoteEditor(props: Props) {
           initial={mathEdit.latex}
           hint={strings.mathHint}
           done={strings.done}
+          label={strings.tools.editMath}
           onClose={(latex) => {
             if (latex != null) {
               if (mathEdit.kind === 'inline') editor.chain().setNodeSelection(mathEdit.pos).updateInlineMath({ latex }).focus().run();
@@ -225,8 +284,12 @@ export default function NoteEditor(props: Props) {
 
 function selectionInfo(editor: Editor): SelectionInfo {
   const { from, to, empty, $from } = editor.state.selection;
-  const text = editor.state.doc.textBetween(from, to, ' ').trim();
-  return { text, context: $from.parent.textContent.trim(), empty: empty || text.length === 0 };
+  const raw = editor.state.doc.textBetween(from, to, ' ');
+  const text = raw.trim();
+  // Offset of the (trimmed) selection inside its block's text, counted the way textContent counts.
+  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '');
+  const offset = before.length + (raw.length - raw.trimStart().length);
+  return { text, context: $from.parent.textContent, offset, empty: empty || text.length === 0 };
 }
 
 function paletteVars(p: EditorPalette): React.CSSProperties {
@@ -300,26 +363,45 @@ function Toolbar({ editor, strings, onMakeCard, onImage, onMath }: ToolProps) {
   const hasSelection = !editor.state.selection.empty && editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to).trim().length > 0;
   const chain = () => editor.chain().focus();
   const can = editor.can();
-  const items: { key: string; label: string; icon: React.ReactNode; active?: boolean; run: () => void; disabled?: boolean; sep?: boolean }[] = [
-    { key: 'undo', label: 'Undo', icon: <Undo2 />, run: () => chain().undo().run(), disabled: !can.undo() },
-    { key: 'redo', label: 'Redo', icon: <Redo2 />, run: () => chain().redo().run(), disabled: !can.redo(), sep: true },
-    { key: 'h1', label: 'Heading 1', icon: <Heading1 />, active: editor.isActive('heading', { level: 1 }), run: () => chain().toggleHeading({ level: 1 }).run() },
-    { key: 'h2', label: 'Heading 2', icon: <Heading2 />, active: editor.isActive('heading', { level: 2 }), run: () => chain().toggleHeading({ level: 2 }).run(), sep: true },
-    { key: 'bold', label: 'Bold', icon: <Bold />, active: editor.isActive('bold'), run: () => chain().toggleBold().run() },
-    { key: 'italic', label: 'Italic', icon: <Italic />, active: editor.isActive('italic'), run: () => chain().toggleItalic().run() },
-    { key: 'strike', label: 'Strikethrough', icon: <Strikethrough />, active: editor.isActive('strike'), run: () => chain().toggleStrike().run() },
-    { key: 'mark', label: 'Highlight', icon: <Highlighter />, active: editor.isActive('highlight'), run: () => chain().toggleHighlight().run(), sep: true },
-    { key: 'bullet', label: 'Bulleted list', icon: <List />, active: editor.isActive('bulletList'), run: () => chain().toggleBulletList().run() },
-    { key: 'ordered', label: 'Numbered list', icon: <ListOrdered />, active: editor.isActive('orderedList'), run: () => chain().toggleOrderedList().run() },
-    { key: 'task', label: 'Checklist', icon: <ListChecks />, active: editor.isActive('taskList'), run: () => chain().toggleTaskList().run(), sep: true },
-    { key: 'quote', label: 'Quote', icon: <Quote />, active: editor.isActive('blockquote'), run: () => chain().toggleBlockquote().run() },
-    { key: 'code', label: 'Code block', icon: <Code2 />, active: editor.isActive('codeBlock'), run: () => chain().toggleCodeBlock().run() },
-    { key: 'math', label: 'Math', icon: <Sigma />, run: onMath },
-    { key: 'image', label: 'Image', icon: <ImagePlus />, run: onImage },
-    { key: 'hr', label: 'Divider', icon: <Minus />, run: () => chain().setHorizontalRule().run() },
+  const scroller = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const measure = () => {
+    const el = scroller.current;
+    if (!el) return;
+    // scrollLeft is negative in RTL; the distance from the start is what matters.
+    const from = Math.abs(el.scrollLeft);
+    const next = { start: from > 4, end: from + el.clientWidth < el.scrollWidth - 4 };
+    setEdges((prev) => (prev.start === next.start && prev.end === next.end ? prev : next));
+  };
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const tools = strings.tools;
+  const items: { key: ToolKey; label: string; icon: React.ReactNode; active?: boolean; run: () => void; disabled?: boolean; sep?: boolean }[] = [
+    { key: 'undo', label: tools.undo, icon: <Undo2 />, run: () => chain().undo().run(), disabled: !can.undo() },
+    { key: 'redo', label: tools.redo, icon: <Redo2 />, run: () => chain().redo().run(), disabled: !can.redo(), sep: true },
+    { key: 'h1', label: tools.h1, icon: <Heading1 />, active: editor.isActive('heading', { level: 1 }), run: () => chain().toggleHeading({ level: 1 }).run() },
+    { key: 'h2', label: tools.h2, icon: <Heading2 />, active: editor.isActive('heading', { level: 2 }), run: () => chain().toggleHeading({ level: 2 }).run(), sep: true },
+    { key: 'bold', label: tools.bold, icon: <Bold />, active: editor.isActive('bold'), run: () => chain().toggleBold().run() },
+    { key: 'italic', label: tools.italic, icon: <Italic />, active: editor.isActive('italic'), run: () => chain().toggleItalic().run() },
+    { key: 'strike', label: tools.strike, icon: <Strikethrough />, active: editor.isActive('strike'), run: () => chain().toggleStrike().run() },
+    { key: 'mark', label: tools.mark, icon: <Highlighter />, active: editor.isActive('highlight'), run: () => chain().toggleHighlight().run(), sep: true },
+    { key: 'bullet', label: tools.bullet, icon: <List />, active: editor.isActive('bulletList'), run: () => chain().toggleBulletList().run() },
+    { key: 'ordered', label: tools.ordered, icon: <ListOrdered />, active: editor.isActive('orderedList'), run: () => chain().toggleOrderedList().run() },
+    { key: 'task', label: tools.task, icon: <ListChecks />, active: editor.isActive('taskList'), run: () => chain().toggleTaskList().run(), sep: true },
+    { key: 'quote', label: tools.quote, icon: <Quote />, active: editor.isActive('blockquote'), run: () => chain().toggleBlockquote().run() },
+    { key: 'code', label: tools.code, icon: <Code2 />, active: editor.isActive('codeBlock'), run: () => chain().toggleCodeBlock().run() },
+    { key: 'math', label: tools.math, icon: <Sigma />, run: onMath },
+    { key: 'image', label: tools.image, icon: <ImagePlus />, run: onImage },
+    { key: 'hr', label: tools.hr, icon: <Minus />, run: () => chain().setHorizontalRule().run() },
   ];
   return (
-    <div className="hq-toolbar-wrap" role="toolbar" aria-label="Formatting">
+    <div className="hq-toolbar-wrap" role="toolbar" aria-label={tools.toolbar}>
       <div className="hq-toolbar">
         <button
           type="button"
@@ -332,7 +414,7 @@ function Toolbar({ editor, strings, onMakeCard, onImage, onMath }: ToolProps) {
           <Sparkles aria-hidden />
           <span>{strings.makeCard}</span>
         </button>
-        <div className="hq-tools">
+        <div ref={scroller} className={`hq-tools ${edges.start ? 'fade-start' : ''} ${edges.end ? 'fade-end' : ''}`} onScroll={measure}>
           {items.map((it) => (
             <span key={it.key} className="hq-tool-slot">
               <button
@@ -351,16 +433,35 @@ function Toolbar({ editor, strings, onMakeCard, onImage, onMath }: ToolProps) {
             </span>
           ))}
         </div>
+        {edges.start || edges.end ? (
+          <button
+            type="button"
+            className={`hq-more ${edges.end ? '' : 'is-back'}`}
+            aria-label={tools.more}
+            title={tools.more}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const el = scroller.current;
+              if (!el) return;
+              const dir = getComputedStyle(el).direction === 'rtl' ? -1 : 1;
+              // Ahead while there is more to see, then back to the start.
+              if (edges.end) el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: 'smooth' });
+              else el.scrollTo({ left: 0, behavior: 'smooth' });
+            }}
+          >
+            <ChevronRight aria-hidden />
+          </button>
+        ) : null}
       </div>
     </div>
   );
 }
 
-function MathPanel({ initial, hint, done, onClose }: { initial: string; hint: string; done: string; onClose: (latex: string | null) => void }) {
+function MathPanel({ initial, hint, done, label, onClose }: { initial: string; hint: string; done: string; label: string; onClose: (latex: string | null) => void }) {
   const [latex, setLatex] = useState(initial);
   return (
     <div className="hq-sheet-backdrop" onClick={() => onClose(null)}>
-      <div className="hq-sheet" role="dialog" aria-label="Edit math" onClick={(e) => e.stopPropagation()}>
+      <div className="hq-sheet" role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()}>
         <label className="hq-sheet-label" htmlFor="hq-latex">
           LaTeX
         </label>
