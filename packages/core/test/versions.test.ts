@@ -158,3 +158,30 @@ describe('version history', () => {
     expect(() => saveVersion(doc, { noteId: 'x', by: 'a', byName: 'A' })).toThrow(/gc/);
   });
 });
+
+describe('server backups', () => {
+  it('bring back a wiped group, keeping notes added since', async () => {
+    const core = await import('../src');
+    const Yjs = await import('yjs');
+    const doc = core.createGroupDoc();
+    const a = core.createNote(doc, { by: 'me', title: 'Cells' });
+    core.noteFragment(doc, a).insert(0, [paragraph('Mitochondria make ATP.'), paragraph('Ribosomes make proteins.')]);
+    const card = core.addCard(doc, { noteId: a, front: 'ATP?', back: 'Mitochondria', by: 'me' });
+    const backup = Yjs.encodeSnapshotV2(Yjs.snapshot(doc));
+
+    // A member wipes everything, then someone adds a new note.
+    core.noteFragment(doc, a).delete(0, 2);
+    core.setNoteTitle(doc, a, '');
+    core.setNoteTrashed(doc, a, true);
+    core.deleteCard(doc, card.id);
+    const b = core.createNote(doc, { by: 'other', title: 'New since' });
+
+    const result = core.restoreGroupFromBackup(doc, backup, { by: 'me', byName: 'Me' });
+    expect(result).toEqual({ notes: 1, cards: 1 });
+    expect(core.notePlainText(doc, a)).toBe('Mitochondria make ATP.\nRibosomes make proteins.');
+    expect(core.getNote(doc, a)).toMatchObject({ title: 'Cells', trashed: false });
+    expect(core.listCards(doc, a).map((c) => c.front)).toEqual(['ATP?']);
+    expect(core.getNote(doc, b)?.title).toBe('New since');
+    expect(core.listVersions(doc, a)[0]?.label).toBe('Before restore');
+  });
+});

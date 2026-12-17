@@ -86,3 +86,21 @@ describe('FSRS scheduling', () => {
     expect(formatInterval(800 * DAY)).toBe('2.2y');
   });
 });
+
+describe('interval labels match what gets scheduled', () => {
+  it('records exactly the outcome shown under the button, fuzz included', async () => {
+    const { createScheduler } = await import('../src');
+    const s = createScheduler({ fuzz: true });
+    let now = Date.UTC(2026, 0, 1);
+    let state = s.newState(now);
+    // Graduate the card so intervals are long enough for fuzz to apply.
+    for (let i = 0; i < 4; i++) {
+      state = s.grade(state, 3, now, 'k').state;
+      now = state.dueAt;
+    }
+    const shown = s.outcomes(state, now, 'k');
+    const again = s.outcomes(state, now, 'k');
+    for (const g of [1, 2, 3, 4] as const) expect(again[g].state.dueAt).toBe(shown[g].state.dueAt);
+    expect(shown[4].state.dueAt).toBeGreaterThan(shown[3].state.dueAt);
+  });
+});

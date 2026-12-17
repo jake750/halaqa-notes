@@ -4,10 +4,13 @@ import { colorFor, randomId } from './ids';
 import type { ReviewLogEntry, ReviewState } from './fsrs';
 
 /**
- * The personal doc lives only on this device (and is never shared with a group):
- * who I am, which groups I joined (with their secrets), and my review history.
- * Cards are shared, memory is not: two people studying the same deck each get
- * their own FSRS schedule.
+ * The personal doc is never shared with a group: who I am, which groups I joined
+ * (with their secrets), and my review history. Cards are shared, memory is not: two
+ * people studying the same deck each get their own FSRS schedule.
+ *
+ * It is backed up to a private sync room whose key (`syncSecret`) only this person
+ * holds. The recovery link carries that key, so the same profile, groups and review
+ * schedule can be opened on a new phone or a second device.
  */
 
 export interface Profile {
@@ -75,6 +78,51 @@ export function updateProfile(doc: Y.Doc, patch: Partial<Pick<Profile, 'name' | 
     if (patch.name !== undefined) map.set('name', patch.name);
     if (patch.color !== undefined) map.set('color', patch.color);
   });
+}
+
+/** The key of this profile's private backup room, created on first use. */
+export function ensureSyncSecret(doc: Y.Doc, make: () => string): string {
+  const map = profileMap(doc);
+  const existing = map.get('syncSecret');
+  if (typeof existing === 'string' && existing.length >= 16) return existing;
+  const secret = make();
+  map.set('syncSecret', secret);
+  return secret;
+}
+
+export function getSyncSecret(doc: Y.Doc): string | null {
+  const value = profileMap(doc).get('syncSecret');
+  return typeof value === 'string' ? value : null;
+}
+
+/**
+ * Bring a backed-up profile onto this device: merge everything (groups, reviews,
+ * settings), then re-set the profile fields *after* the merge so the restored
+ * identity wins on every device, whatever the client ids.
+ */
+export function restoreProfileFrom(doc: Y.Doc, backup: Y.Doc, syncSecret: string): Profile {
+  const restored = getProfile(backup);
+  if (!restored) throw new Error('This recovery link has no profile on the server yet.');
+  Y.applyUpdate(doc, Y.encodeStateAsUpdate(backup), 'restore');
+  doc.transact(() => {
+    const map = profileMap(doc);
+    map.set('id', restored.id);
+    map.set('name', restored.name);
+    map.set('color', restored.color);
+    map.set('createdAt', restored.createdAt);
+    map.set('syncSecret', syncSecret);
+  }, 'restore');
+  return getProfile(doc)!;
+}
+
+export function recoveryUrl(base: string, secret: string): string {
+  return `${base.replace(/\/$/, '')}/restore#p=${secret}`;
+}
+
+export function parseRecovery(input: string): string | null {
+  const text = input.trim();
+  const match = /[#?&]p=([0-9A-Za-z]{16,128})/.exec(text) ?? /^([0-9A-Za-z]{16,128})$/.exec(text);
+  return match ? match[1]! : null;
 }
 
 export function listGroups(doc: Y.Doc): GroupRef[] {

@@ -125,3 +125,44 @@ describe('utilities', () => {
     for (const id of ids) expect(id).toMatch(/^[0-9A-Za-z]{12}$/);
   });
 });
+
+describe('profile backup and recovery', () => {
+  it('restores identity, groups and reviews on a new device, and the identity wins after syncing back', async () => {
+    const core = await import('../src');
+    const Yjs = await import('yjs');
+    const phone = core.createPersonalDoc();
+    const me = core.ensureProfile(phone);
+    core.updateProfile(phone, { name: 'Amal' });
+    const secret = core.ensureSyncSecret(phone, () => core.randomSecret());
+    core.rememberGroup(phone, { id: 'g1', secret: 's'.repeat(24), name: 'Bio', joinedAt: 1 });
+    core.reviewsMap(phone).set('g1/c1', { dueAt: 5 } as never);
+
+    // The laptop already started its own profile and joined another group.
+    const laptop = core.createPersonalDoc();
+    core.ensureProfile(laptop);
+    core.rememberGroup(laptop, { id: 'g2', secret: 't'.repeat(24), name: 'Chem', joinedAt: 2 });
+
+    const restored = core.restoreProfileFrom(laptop, phone, secret);
+    expect(restored.id).toBe(me.id);
+    expect(restored.name).toBe('Amal');
+    expect(core.listGroups(laptop).map((g) => g.id).sort()).toEqual(['g1', 'g2']);
+    expect(core.reviewsMap(laptop).get('g1/c1')).toEqual({ dueAt: 5 });
+    expect(core.getSyncSecret(laptop)).toBe(secret);
+
+    // Both devices now share the private room: after syncing, both keep the phone's identity.
+    Yjs.applyUpdate(phone, Yjs.encodeStateAsUpdate(laptop));
+    Yjs.applyUpdate(laptop, Yjs.encodeStateAsUpdate(phone));
+    expect(core.getProfile(phone)!.id).toBe(me.id);
+    expect(core.getProfile(laptop)!.id).toBe(me.id);
+  });
+
+  it('builds and parses recovery links', async () => {
+    const core = await import('../src');
+    const secret = core.randomSecret();
+    const url = core.recoveryUrl('https://example.dev/', secret);
+    expect(url).toBe(`https://example.dev/restore#p=${secret}`);
+    expect(core.parseRecovery(url)).toBe(secret);
+    expect(core.parseRecovery(secret)).toBe(secret);
+    expect(core.parseRecovery('https://example.dev/restore#p=short')).toBeNull();
+  });
+});

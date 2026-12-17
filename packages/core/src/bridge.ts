@@ -27,6 +27,8 @@ export interface SelectionInfo {
   text: string;
   /** surrounding block text, used as the card's context quote */
   context: string;
+  /** where the selected text starts inside `context`, so the right occurrence becomes the blank */
+  offset?: number;
   empty: boolean;
 }
 

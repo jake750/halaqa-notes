@@ -1,4 +1,5 @@
 import {
+  type StepUnit,
   dateChrono,
   defineScheduler,
   Rating,
@@ -50,12 +51,12 @@ export interface ReviewLogEntry {
 export interface SchedulerOptions {
   desiredRetention?: number;
   fuzz?: boolean;
-  learningSteps?: string[];
-  relearningSteps?: string[];
+  learningSteps?: StepUnit[];
+  relearningSteps?: StepUnit[];
 }
 
-const LEARNING_STEPS = ['1m', '10m'];
-const RELEARNING_STEPS = ['10m'];
+const LEARNING_STEPS: StepUnit[] = ['1m', '10m'];
+const RELEARNING_STEPS: StepUnit[] = ['10m'];
 
 function build(opts: SchedulerOptions = {}) {
   const learningSteps = opts.learningSteps ?? LEARNING_STEPS;
@@ -75,14 +76,13 @@ function build(opts: SchedulerOptions = {}) {
         fractionalDays: true,
         weights: migrateFSRS7Parameters(),
         enableShortTerm: true,
-        numRelearningSteps: relearningSteps.length,
         desiredRetention: opts.desiredRetention ?? 0.9,
-        learningSteps: learningSteps as never,
-        relearningSteps: relearningSteps as never,
+        learningSteps,
+        relearningSteps,
         allowModelOverride: false,
         enableFuzz: opts.fuzz ?? false,
         maximumInterval: 36_500,
-      } as never,
+      },
     });
 }
 
@@ -131,6 +131,14 @@ export function createScheduler(opts: SchedulerOptions = {}) {
         log: { cardKey, grade, at: now, prevState: state.state, scheduledDays: next.scheduledDays },
       };
     },
+    /**
+     * What each button would do, computed once with one clock. The session shows these
+     * intervals and then records the chosen one as is, so the label under a button is
+     * always the interval you get (fuzz included).
+     */
+    outcomes(state: ReviewState, now: number, cardKey = 'card'): Record<Grade, { state: ReviewState; log: ReviewLogEntry }> {
+      return { 1: this.grade(state, 1, now, cardKey), 2: this.grade(state, 2, now, cardKey), 3: this.grade(state, 3, now, cardKey), 4: this.grade(state, 4, now, cardKey) };
+    },
     /** Due time for each button, so the UI can show "1m · 10m · 3d · 8d" before answering. */
     preview(state: ReviewState, now: number): Record<Grade, number> {
       const out = { 1: now, 2: now, 3: now, 4: now } as Record<Grade, number>;
@@ -144,7 +152,9 @@ export function createScheduler(opts: SchedulerOptions = {}) {
     retrievability(state: ReviewState, now: number): number {
       if (state.lastReviewAt == null || state.stability <= 0) return 0;
       const elapsedDays = Math.max(0, (now - state.lastReviewAt) / 86_400_000);
-      return scheduler.model.forgettingCurve(deserialize(state, 'r') as never, elapsedDays);
+      type Memory = Parameters<Scheduler['model']['forgettingCurve']>[0];
+      const memory: Memory = { stability: state.stability, stabilityFast: state.stabilityFast, difficulty: state.difficulty };
+      return scheduler.model.forgettingCurve(memory, elapsedDays);
     },
   };
 }

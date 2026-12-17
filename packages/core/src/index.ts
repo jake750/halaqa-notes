@@ -9,3 +9,4 @@ export * from './text-diff';
 export * from './versions';
 export * from './capability';
 export * from './sync-state';
+export * from './backup';

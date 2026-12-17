@@ -232,3 +232,41 @@ export function listCards(doc: Y.Doc, noteId?: string): Card[] {
   const out = [...cardsMap(doc).values()].filter((c) => !noteId || c.noteId === noteId);
   return out.sort((a, b) => a.createdAt - b.createdAt);
 }
+
+/** A note nobody has written anything in: no title, no text, no images, no cards. */
+export function isNoteEmpty(doc: Y.Doc, noteId: string): boolean {
+  const meta = getNote(doc, noteId);
+  if (!meta || meta.title.trim()) return false;
+  if (listCards(doc, noteId).length > 0) return false;
+  return noteFragment(doc, noteId)
+    .toArray()
+    .every(
+      (node) =>
+        node instanceof Y.XmlElement &&
+        node.nodeName === 'paragraph' &&
+        node.toArray().every((child) => child instanceof Y.XmlText && child.toString().trim() === ''),
+    );
+}
+
+/**
+ * Remove a note for good: its entry, body, cards and saved versions. Only used for
+ * notes that were never written in; real notes go to the trash instead.
+ */
+export function deleteNote(doc: Y.Doc, noteId: string): void {
+  doc.transact(() => {
+    notesMap(doc).delete(noteId);
+    const body = noteFragment(doc, noteId);
+    if (body.length > 0) body.delete(0, body.length);
+    for (const card of listCards(doc, noteId)) cardsMap(doc).delete(card.id);
+    const versions = doc.getArray<{ noteId: string }>('versions');
+    for (let i = versions.length - 1; i >= 0; i--) if (versions.get(i).noteId === noteId) versions.delete(i, 1);
+  });
+}
+
+/** Drop a note this person just created and left empty ("New note" then back). */
+export function dropIfEmpty(doc: Y.Doc, noteId: string, by: string): boolean {
+  const meta = getNote(doc, noteId);
+  if (!meta || meta.createdBy !== by || !isNoteEmpty(doc, noteId)) return false;
+  deleteNote(doc, noteId);
+  return true;
+}
