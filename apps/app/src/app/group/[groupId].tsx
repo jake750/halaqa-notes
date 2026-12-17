@@ -4,13 +4,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Copy, LogOut, MoreHorizontal, NotebookPen, Plus, Search, Share2, UserPlus } from 'lucide-react-native';
+import { ArchiveRestore, Copy, LogOut, MoreHorizontal, NotebookPen, Plus, Search, Share2, Trash2, UserPlus } from '../../ui/icons';
 import { createNote, inviteUrl, renameGroup } from '@halaqa/core';
-import { useGroupInfo, useMembers, useNoteSummaries, usePresence, useSession } from '../../data/hooks';
+import { useGroupInfo, useMembers, useNoteSummaries, useNotes, usePresence, useProfile, useSession, useSync } from '../../data/hooks';
+import { BackupsSheet } from '../../features/BackupsSheet';
+import { TrashSheet } from '../../features/TrashSheet';
 import { getStore } from '../../data/store';
 import { WEB_BASE } from '../../lib/config';
 import { useT } from '../../lib/i18n';
-import { useInputStyle } from '../../features/GroupSheets';
+import { useInputStyle } from '../../ui/Field';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { GroupTile } from '../../ui/GroupTile';
@@ -35,6 +37,8 @@ export default function GroupScreen() {
   const notes = useNoteSummaries(groupId);
   const members = useMembers(groupId);
   const here = usePresence(groupId);
+  const sync = useSync(groupId);
+  const profile = useProfile();
   const [query, setQuery] = useState('');
   const [inviteOpen, setInviteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -53,10 +57,10 @@ export default function GroupScreen() {
     );
   }
   const name = info?.name || session.ref.name;
-  const waiting = !session.hasSyncedOnce && !info?.name;
+  const waiting = !sync.hasSyncedOnce && !info?.name;
 
   const newNote = () => {
-    const id = createNote(session.doc, { by: getStore().profile.id });
+    const id = createNote(session.doc, { by: profile.id });
     router.push({ pathname: '/note/[groupId]/[noteId]', params: { groupId: session.id, noteId: id } });
   };
 
@@ -91,7 +95,7 @@ export default function GroupScreen() {
           {members.length > 0 ? (
             <View style={styles.members}>
               {members.map((m) => {
-                const online = m.id === getStore().profile.id || here.some((h) => h.user.id === m.id);
+                const online = m.id === profile.id || here.some((h) => h.user.id === m.id);
                 return (
                   <View key={m.id} style={[styles.member, { backgroundColor: c.surface, borderColor: c.border }]}>
                     <View>
@@ -99,7 +103,7 @@ export default function GroupScreen() {
                       {online ? <View style={[styles.onlineDot, { backgroundColor: c.accent, borderColor: c.surface }]} /> : null}
                     </View>
                     <T variant="caption" numberOfLines={1}>
-                      {m.id === getStore().profile.id ? t.you : m.name}
+                      {m.id === profile.id ? t.you : m.name}
                     </T>
                   </View>
                 );
@@ -113,7 +117,7 @@ export default function GroupScreen() {
                 {t.joining}
               </T>
               <T tone="muted" align="center" style={{ marginTop: space.sm }}>
-                {session.sync === 'offline' ? t.joiningOffline : t.syncConnectingLong}
+                {sync.state === 'offline' ? t.joiningOffline : t.syncConnectingLong}
               </T>
             </View>
           ) : notes.length === 0 ? (
@@ -217,26 +221,62 @@ function MoreSheet({ open, onClose, groupId, name }: { open: boolean; onClose: (
   const t = useT();
   const { c } = useTheme();
   const input = useInputStyle();
+  const session = useSession(groupId);
+  const trashed = useNotes(groupId, true);
   const [value, setValue] = useState(name);
   const [confirm, setConfirm] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const rename = () => {
+    if (session && value.trim()) renameGroup(session.doc, value.trim());
+  };
   return (
-    <Sheet open={open} onClose={() => { setConfirm(false); onClose(); }} title={t.more}>
+    <>
+    <TrashSheet open={trashOpen} onClose={() => setTrashOpen(false)} groupId={groupId} />
+    <BackupsSheet open={backupsOpen} onClose={() => setBackupsOpen(false)} groupId={groupId} />
+    <Sheet
+      open={open}
+      onClose={() => {
+        setConfirm(false);
+        onClose();
+      }}
+      title={t.more}
+    >
       <T variant="caption" tone="muted" style={{ marginBottom: space.sm }}>
         {t.groupName}
       </T>
       <TextInput
         value={value}
         onChangeText={setValue}
-        onEndEditing={() => value.trim() && renameGroup(getStore().session(groupId)!.doc, value.trim())}
+        onEndEditing={rename}
         onSubmitEditing={() => {
-          if (value.trim()) renameGroup(getStore().session(groupId)!.doc, value.trim());
+          rename();
           onClose();
         }}
         maxLength={60}
         style={input}
         accessibilityLabel={t.groupName}
       />
-      <View style={{ height: space.xl }} />
+      <View style={{ gap: space.sm, marginTop: space.xl, marginBottom: space.xl }}>
+        <Button
+          label={t.trashCount(trashed.length)}
+          kind="secondary"
+          icon={<Trash2 size={17} color={c.text} />}
+          onPress={() => {
+            onClose();
+            setTrashOpen(true);
+          }}
+        />
+        <Button
+          label={t.serverBackups}
+          kind="secondary"
+          icon={<ArchiveRestore size={17} color={c.text} />}
+          onPress={() => {
+            onClose();
+            setBackupsOpen(true);
+          }}
+        />
+      </View>
       {confirm ? (
         <Animated.View entering={FadeInDown.springify().damping(18)}>
           <T tone="muted" style={{ marginBottom: space.md }}>
@@ -260,6 +300,7 @@ function MoreSheet({ open, onClose, groupId, name }: { open: boolean; onClose: (
         <Button label={t.leaveGroup} kind="danger" icon={<LogOut size={17} color={c.danger} />} onPress={() => setConfirm(true)} />
       )}
     </Sheet>
+    </>
   );
 }
 

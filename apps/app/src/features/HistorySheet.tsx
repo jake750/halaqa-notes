@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { History, RotateCcw } from 'lucide-react-native';
+import { History, RotateCcw } from '../ui/icons';
 import { listVersions, restoreVersion, saveVersion, versionText } from '@halaqa/core';
-import { useVersions } from '../data/hooks';
-import { getStore } from '../data/store';
+import { useProfile, useSession, useVersions } from '../data/hooks';
 import { useT } from '../lib/i18n';
 import { dateTime } from '../lib/format';
 import { Button } from '../ui/Button';
@@ -22,7 +21,8 @@ export function HistorySheet({ open, onClose, groupId, noteId }: { open: boolean
   const versions = useVersions(groupId, noteId);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const session = getStore().session(groupId);
+  const session = useSession(groupId);
+  const profile = useProfile();
 
   const preview = useMemo(() => {
     if (!selected || !session) return '';
@@ -44,9 +44,8 @@ export function HistorySheet({ open, onClose, groupId, noteId }: { open: boolean
         icon={<History size={17} color={c.text} />}
         onPress={() => {
           if (!session) return;
-          const p = getStore().profile;
-          const v = saveVersion(session.doc, { noteId, by: p.id, byName: p.name });
-          if (v) toast(t.saveVersion.replace(/ now| الآن/, ''));
+          const v = saveVersion(session.doc, { noteId, by: profile.id, byName: profile.name });
+          toast(v ? t.versionSaved : t.nothingChanged);
         }}
       />
       {versions.length === 0 ? (
@@ -78,7 +77,7 @@ export function HistorySheet({ open, onClose, groupId, noteId }: { open: boolean
                   </View>
                   <T variant="caption" tone="muted">
                     {v.byName}
-                    {v.label ? ` · ${v.label === 'Before restore' ? t.beforeRestore : v.label}` : ''}
+                    {v.label ? ` · ${v.label === 'Before restore' ? t.beforeRestore : v.label === 'Offline edits' ? t.offlineEdits : v.label}` : ''}
                   </T>
                 </PressableScale>
                 {isSel ? (
@@ -100,8 +99,7 @@ export function HistorySheet({ open, onClose, groupId, noteId }: { open: boolean
                               if (!session) return;
                               const full = listVersions(session.doc, noteId).find((x) => x.id === v.id);
                               if (!full) return;
-                              const p = getStore().profile;
-                              restoreVersion(session.doc, full, { by: p.id, byName: p.name });
+                              restoreVersion(session.doc, full, { by: profile.id, byName: profile.name });
                               toast(t.restored);
                               close();
                             }}
