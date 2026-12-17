@@ -62,7 +62,7 @@ jobs:
           done | sort -rn | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install Playwright (Chromium)
         run: |
-          pip install --quiet playwright==1.49.1
+          pip install --quiet "playwright>=1.49"
           python -m playwright install --with-deps chromium
       - name: Two-device sync E2E
         run: |

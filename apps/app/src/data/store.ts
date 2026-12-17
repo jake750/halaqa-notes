@@ -324,6 +324,13 @@ export class AppStore {
       this.bootError = e instanceof Error ? e : new Error(String(e));
       throw this.bootError;
     });
+    // y-partyserver clears presence in an `unload` handler, which Chrome no longer runs.
+    // `pagehide` still fires, so a closed tab's cursor leaves at once instead of after 30 s.
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', () => {
+        for (const session of this.sessions.values()) session.provider?.awareness.setLocalState(null);
+      });
+    }
   }
 
   private async boot() {

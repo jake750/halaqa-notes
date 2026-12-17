@@ -36,7 +36,8 @@ def onboard(page: Page, name: str) -> None:
 
 
 def open_note(page: Page, title: str) -> None:
-    page.get_by_text(title, exact=False).first.click(timeout=TIMEOUT)
+    # Screens lower in the stack stay mounted (hidden), so match only what is on screen.
+    page.locator(f'text={title} >> visible=true').first.click(timeout=TIMEOUT)
     page.wait_for_selector('.ProseMirror', timeout=TIMEOUT)
     page.wait_for_timeout(1200)
 
@@ -53,7 +54,10 @@ def type_at_end_of_first_paragraph(page: Page, text: str) -> None:
 def main() -> None:
     errors: list[str] = []
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        try:
+            browser = p.chromium.launch()
+        except Exception:  # no bundled Chromium locally: use the installed Chrome
+            browser = p.chromium.launch(channel='chrome')
         a_ctx = browser.new_context(locale='en-US', viewport={'width': 1100, 'height': 800})
         b_ctx = browser.new_context(locale='en-US', viewport={'width': 1100, 'height': 800})
         a = a_ctx.new_page()
@@ -99,7 +103,9 @@ def main() -> None:
         print('server acknowledged all edits on both devices')
 
         browser.close()
-    real = [e for e in errors if 'favicon' not in e]
+    # y-partyserver registers an `unload` handler, which Chrome now blocks and reports;
+    # the app clears presence on `pagehide` instead. Anything else fails the run.
+    real = [e for e in errors if 'favicon' not in e and 'unload is not allowed' not in e]
     if real:
         print('console errors:\n  ' + '\n  '.join(real[:20]))
         raise SystemExit(1)

@@ -26,14 +26,16 @@
     <!-- Painted before any JavaScript: the app's own background in light and dark, so a
          dark-mode visit never flashes white while the bundle downloads. -->
     <style id="hq-boot-style">
-      html,
-      body {
+      /* :root raises specificity above editor.css, which makes html/body transparent for
+         the Android WebView and is also linked globally on the web. */
+      :root,
+      :root body {
         margin: 0;
         background: #f7f6f2;
       }
       @media (prefers-color-scheme: dark) {
-        html,
-        body {
+        :root,
+        :root body {
           background: #121212;
         }
       }
