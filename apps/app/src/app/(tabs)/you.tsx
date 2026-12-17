@@ -79,7 +79,13 @@ export default function You() {
       </Section>
 
       <Section title={t.next7Days}>
-        <Forecast values={stats.forecast} now={now} />
+        {stats.forecast.some((v) => v > 0) ? (
+          <Forecast values={stats.forecast} now={now} />
+        ) : (
+          <T tone="muted" variant="caption">
+            {t.next7Empty}
+          </T>
+        )}
       </Section>
 
       <Section title={t.maturityTitle}>
@@ -118,7 +124,7 @@ function Heatmap({ days }: { days: { day: number; count: number }[] }) {
                   key={d.day}
                   style={[
                     styles.heatCell,
-                    { backgroundColor: level === 0 ? c.sunken : c.accent, opacity: level === 0 ? 1 : 0.25 + level * 0.1875 },
+                    { backgroundColor: level === 0 ? c.border : c.accent, opacity: level === 0 ? 1 : 0.25 + level * 0.1875 },
                   ]}
                 />
               );
@@ -300,8 +306,8 @@ const styles = StyleSheet.create({
   tile: { flexBasis: '47%', flexGrow: 1, padding: space.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   card: { padding: space.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   heat: { flexDirection: 'row', gap: 3, justifyContent: 'space-between' },
-  heatCol: { flex: 1, gap: 3 },
-  heatCell: { aspectRatio: 1, borderRadius: 3, maxWidth: 22 },
+  heatCol: { flex: 1, gap: 3, alignItems: 'center' },
+  heatCell: { width: '100%', aspectRatio: 1, borderRadius: 4, maxWidth: 20 },
   bars: { flexDirection: 'row', gap: space.sm, height: 150 },
   barCol: { flex: 1, alignItems: 'center', gap: 4 },
   barTrack: { flex: 1, width: '100%', maxWidth: 28, justifyContent: 'flex-end' },

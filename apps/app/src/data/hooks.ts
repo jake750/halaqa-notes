@@ -1,3 +1,8 @@
+'use no memo';
+// These hooks read a mutable store (Yjs docs, live sessions) and re-render through
+// useSyncExternalStore. The React Compiler would cache those reads on the store's
+// identity, which never changes, so it is turned off for this file.
+
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type * as Y from 'yjs';
 import {

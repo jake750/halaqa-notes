@@ -26,6 +26,13 @@ export default function Session() {
   const scheduler = useMemo(() => createScheduler({ desiredRetention: settings.desiredRetention, fuzz: true }), [settings.desiredRetention]);
   // Freeze the queue when the session starts so cards don't reshuffle under your thumb.
   const [queue, setQueue] = useState<QueueItem[]>(() => initial);
+  // Decks can arrive a frame after the screen mounts (docs still loading): take the
+  // queue the first time it has cards, then keep it fixed.
+  const [frozen, setFrozen] = useState(initial.length > 0);
+  if (!frozen && initial.length > 0) {
+    setFrozen(true);
+    setQueue(initial);
+  }
   const [index, setIndex] = useState(0);
   const [shown, setShown] = useState(false);
   const [done, setDone] = useState(0);

@@ -12,6 +12,10 @@ export interface TProps extends TextProps {
   align?: TextStyle['textAlign'];
 }
 
+/**
+ * Text aligns to the interface direction (not to its own first letter), so a Latin name
+ * or a number in the Arabic UI still sits on the right; each run keeps its own direction.
+ */
 export function T({ variant = 'body', tone = 'text', weight, align, style, ...rest }: TProps) {
   const { c, lang } = useTheme();
   const v = type[variant];
@@ -29,7 +33,7 @@ export function T({ variant = 'body', tone = 'text', weight, align, style, ...re
       {...rest}
       style={[
         font(weight ?? v.weight, lang === 'ar'),
-        { fontSize: v.size, lineHeight: v.line, letterSpacing: lang === 'ar' ? 0 : v.tracking, color, textAlign: align ?? 'auto', writingDirection: 'auto' },
+        { fontSize: v.size, lineHeight: v.line, letterSpacing: lang === 'ar' ? 0 : v.tracking, color, textAlign: align ?? (lang === 'ar' ? 'right' : 'left'), writingDirection: 'auto' },
         style,
       ]}
     />
