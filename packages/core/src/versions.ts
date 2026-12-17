@@ -186,40 +186,42 @@ function matchBlocks(cur: string[], old: string[]): [number, number][] {
 export function restoreVersion(doc: Y.Doc, version: Version, opts: { by: string; byName: string; now?: number }): void {
   const old = noteFragment(docAtVersion(doc, version), version.noteId);
   saveVersion(doc, { noteId: version.noteId, by: opts.by, byName: opts.byName, label: 'Before restore', now: opts.now, force: true });
-  doc.transact(() => {
-    const current = noteFragment(doc, version.noteId);
-    const curBlocks = current.toArray() as Block[];
-    const oldBlocks = old.toArray() as Block[];
-    const pairs = matchBlocks(
-      curBlocks.map((b) => b.toString()),
-      oldBlocks.map((b) => b.toString()),
-    );
-    pairs.push([curBlocks.length, oldBlocks.length]);
-    // Walk the gaps between matched blocks from the end, so earlier indexes stay valid.
-    const gaps: { c0: number; c1: number; o0: number; o1: number }[] = [];
-    let prevC = 0;
-    let prevO = 0;
-    for (const [c, o] of pairs) {
-      gaps.push({ c0: prevC, c1: c, o0: prevO, o1: o });
-      prevC = c + 1;
-      prevO = o + 1;
+  doc.transact(() => restoreFragment(noteFragment(doc, version.noteId), old), 'restore');
+}
+
+/** Make `current` read like `old`, touching only the blocks that differ (see restoreVersion). */
+export function restoreFragment(current: Y.XmlFragment, old: Y.XmlFragment): void {
+  const curBlocks = current.toArray() as Block[];
+  const oldBlocks = old.toArray() as Block[];
+  const pairs = matchBlocks(
+    curBlocks.map((b) => b.toString()),
+    oldBlocks.map((b) => b.toString()),
+  );
+  pairs.push([curBlocks.length, oldBlocks.length]);
+  // Walk the gaps between matched blocks from the end, so earlier indexes stay valid.
+  const gaps: { c0: number; c1: number; o0: number; o1: number }[] = [];
+  let prevC = 0;
+  let prevO = 0;
+  for (const [c, o] of pairs) {
+    gaps.push({ c0: prevC, c1: c, o0: prevO, o1: o });
+    prevC = c + 1;
+    prevO = o + 1;
+  }
+  for (const gap of gaps.reverse()) {
+    const curRun = curBlocks.slice(gap.c0, gap.c1);
+    const oldRun = oldBlocks.slice(gap.o0, gap.o1);
+    // Pair blocks of the same kind position by position and edit them in place.
+    let k = 0;
+    while (k < curRun.length && k < oldRun.length && sameShell(curRun[k]!, oldRun[k]!) && textBlock(curRun[k]!) && textBlock(oldRun[k]!)) {
+      restoreText(textBlock(curRun[k]!)!, textBlock(oldRun[k]!)!);
+      k++;
     }
-    for (const gap of gaps.reverse()) {
-      const curRun = curBlocks.slice(gap.c0, gap.c1);
-      const oldRun = oldBlocks.slice(gap.o0, gap.o1);
-      // Pair blocks of the same kind position by position and edit them in place.
-      let k = 0;
-      while (k < curRun.length && k < oldRun.length && sameShell(curRun[k]!, oldRun[k]!) && textBlock(curRun[k]!) && textBlock(oldRun[k]!)) {
-        restoreText(textBlock(curRun[k]!)!, textBlock(oldRun[k]!)!);
-        k++;
-      }
-      const at = gap.c0 + k;
-      const extraCur = curRun.length - k;
-      if (extraCur > 0) current.delete(at, extraCur);
-      const inserts = oldRun.slice(k).map((node) => node.clone()) as Block[];
-      if (inserts.length > 0) current.insert(at, inserts);
-    }
-  }, 'restore');
+    const at = gap.c0 + k;
+    const extraCur = curRun.length - k;
+    if (extraCur > 0) current.delete(at, extraCur);
+    const inserts = oldRun.slice(k).map((node) => node.clone()) as Block[];
+    if (inserts.length > 0) current.insert(at, inserts);
+  }
 }
 
 /**
