@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { inviteUrl, parseInvite, randomSecret, roomIdFor, sha256, toHex, verifyRoomKey } from '../src';
+
+describe('capability links', () => {
+  it('sha256 matches the reference implementation', () => {
+    const inputs = ['', 'abc', 'halaqa', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'حلقة 🧠'.repeat(40)];
+    for (const s of inputs) {
+      expect(toHex(sha256(new TextEncoder().encode(s)))).toBe(createHash('sha256').update(s, 'utf8').digest('hex'));
+    }
+  });
+
+  it('room id is derived from the secret and verifies only with it', () => {
+    const secret = randomSecret();
+    const room = roomIdFor(secret);
+    expect(room).toMatch(/^[0-9a-f]{20}$/);
+    expect(verifyRoomKey(room, secret)).toBe(true);
+    expect(verifyRoomKey(room, randomSecret())).toBe(false);
+    expect(verifyRoomKey(room, room)).toBe(false);
+    expect(verifyRoomKey(room, null)).toBe(false);
+    expect(verifyRoomKey(room, '')).toBe(false);
+  });
+
+  it('invite links round-trip and keep the secret in the fragment', () => {
+    const secret = randomSecret();
+    const url = inviteUrl('https://halaqa.pages.dev/', { secret, name: 'Biology · أحياء' });
+    expect(url.startsWith('https://halaqa.pages.dev/join#k=')).toBe(true);
+    expect(parseInvite(url)).toEqual({ secret, name: 'Biology · أحياء' });
+    expect(parseInvite(`halaqa://join?k=${secret}&n=Bio`)).toEqual({ secret, name: 'Bio' });
+    expect(parseInvite(secret)).toEqual({ secret, name: '' });
+    expect(parseInvite('https://evil.example/join#k=short')).toBeNull();
+  });
+});

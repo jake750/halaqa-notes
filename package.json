@@ -19,5 +19,9 @@
   },
   "overrides": {
     "electron-to-chromium": "1.5.509"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261210.1": true
   }
 }

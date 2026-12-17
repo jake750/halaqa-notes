@@ -7,3 +7,4 @@ export * from './personal';
 export * from './stats';
 export * from './text-diff';
 export * from './versions';
+export * from './capability';
