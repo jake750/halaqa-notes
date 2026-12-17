@@ -16,19 +16,19 @@ export default function Join() {
   const t = useT();
   const params = useLocalSearchParams<{ k?: string; n?: string }>();
   const profile = useProfile();
-  const [invite, setInvite] = useState<Invite | null | undefined>(undefined);
+  const [invite] = useState<Invite | null>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash) return parseInvite(window.location.href);
+    if (params.k) return parseInvite(`?k=${params.k}&n=${encodeURIComponent(params.n ?? '')}`);
+    return null;
+  });
 
   useEffect(() => {
+    // Keep the secret out of browser history once it has been read.
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash) {
-      setInvite(parseInvite(window.location.href));
-      // Keep the secret out of browser history once it has been read.
       window.history.replaceState(null, '', window.location.pathname);
-    } else if (params.k) {
-      setInvite(parseInvite(`?k=${params.k}&n=${encodeURIComponent(params.n ?? '')}`));
-    } else setInvite(null);
-  }, [params.k, params.n]);
+    }
+  }, []);
 
-  if (invite === undefined) return null;
   if (!profile.name && invite) {
     // Finish joining after onboarding: remember the invite for later.
     void getStore().joinGroup(invite.secret, invite.name);

@@ -28,16 +28,19 @@ export function Sheet({ open, onClose, title, children, scroll }: Props) {
   const [mounted, setMounted] = useState(open);
   const progress = useSharedValue(0);
 
+  // Mount as soon as it opens (derived state), unmount after the close animation.
+  if (open && !mounted) setMounted(true);
   useEffect(() => {
     if (open) {
-      setMounted(true);
-      progress.value = withSpring(1, springs.bounce);
-    } else if (mounted) {
-      progress.value = withTiming(0, { duration: 200 }, (done) => {
-        if (done) runOnJS(setMounted)(false);
-      });
+      progress.set(withSpring(1, springs.bounce));
+    } else {
+      progress.set(
+        withTiming(0, { duration: 200 }, (done) => {
+          if (done) runOnJS(setMounted)(false);
+        }),
+      );
     }
-  }, [open, mounted, progress]);
+  }, [open, progress]);
 
   useEffect(() => {
     if (!open || Platform.OS !== 'web') return;

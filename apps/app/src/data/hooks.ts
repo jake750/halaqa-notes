@@ -33,8 +33,10 @@ import { getStore, type GroupSession, type PresenceEntry, type SyncState } from 
  */
 export function useYSelector<T>(doc: Y.Doc | undefined, select: (doc: Y.Doc) => T, deps: unknown[] = []): T | undefined {
   const cache = useRef<{ key: string; value: T | undefined } | null>(null);
+  // The selector is re-created on every render; only re-run it when its inputs change.
+  const depsKey = JSON.stringify(deps);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const selectStable = useCallback(select, deps);
+  const selectStable = useCallback((d: Y.Doc) => select(d), [depsKey]);
   const subscribe = useCallback(
     (fn: () => void) => {
       if (!doc) return () => {};

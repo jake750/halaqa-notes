@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { addCard, type SelectionInfo } from '@halaqa/core';
 import { getStore } from '../data/store';
@@ -40,17 +40,32 @@ export function CardSheet({
   onSaved: () => void;
 }) {
   const t = useT();
+  return (
+    <Sheet open={open} onClose={onClose} title={t.makeCard} scroll>
+      {/* Keyed by the selection so each new highlight starts a fresh draft. */}
+      <CardForm key={selection ? `${selection.text}|${selection.context}` : 'none'} selection={selection} groupId={groupId} noteId={noteId} onClose={onClose} onSaved={onSaved} />
+    </Sheet>
+  );
+}
+
+function CardForm({
+  selection,
+  groupId,
+  noteId,
+  onClose,
+  onSaved,
+}: {
+  selection: SelectionInfo | null;
+  groupId: string;
+  noteId: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const t = useT();
   const { c } = useTheme();
   const input = useInputStyle();
-  const [front, setFront] = useState('');
-  const [back, setBack] = useState('');
-  useEffect(() => {
-    if (open && selection) {
-      const d = draftFromSelection(selection);
-      setFront(d.front);
-      setBack(d.back);
-    }
-  }, [open, selection]);
+  const [front, setFront] = useState(() => (selection ? draftFromSelection(selection).front : ''));
+  const [back, setBack] = useState(() => (selection ? draftFromSelection(selection).back : ''));
   const save = () => {
     const session = getStore().session(groupId);
     if (!session || !front.trim() || !back.trim()) return;
@@ -58,7 +73,7 @@ export function CardSheet({
     onSaved();
   };
   return (
-    <Sheet open={open} onClose={onClose} title={t.makeCard} scroll>
+    <>
       <T variant="caption" tone="muted" style={styles.label}>
         {t.cardFront}
       </T>
@@ -91,7 +106,7 @@ export function CardSheet({
         <Button label={t.cancel} kind="secondary" style={{ flex: 1 }} onPress={onClose} />
         <Button label={t.save} style={{ flex: 1 }} disabled={!front.trim() || !back.trim()} onPress={save} />
       </View>
-    </Sheet>
+    </>
   );
 }
 

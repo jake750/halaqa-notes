@@ -1,7 +1,5 @@
 import { forwardRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-
-type RNView = ComponentRef<typeof View>;
 import { Redirect } from 'expo-router';
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
@@ -13,6 +11,8 @@ import { PressableScale } from '../../ui/Pressable';
 import { T } from '../../ui/Text';
 import { radius, space, springs } from '../../ui/theme';
 import { useTheme } from '../../ui/ThemeProvider';
+
+type RNView = ComponentRef<typeof View>;
 
 
 export default function TabsLayout() {

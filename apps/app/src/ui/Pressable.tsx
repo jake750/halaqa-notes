@@ -1,5 +1,5 @@
-import { forwardRef, type ReactNode } from 'react';
-import type { ComponentRef } from 'react';
+import { forwardRef, type ReactNode , ComponentRef } from 'react';
+
 import { Pressable, type PressableProps, type StyleProp, type View, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { springs } from './theme';

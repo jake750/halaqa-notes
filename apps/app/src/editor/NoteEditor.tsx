@@ -3,16 +3,16 @@
 import './editor.css';
 import './katex.css';
 
-import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Collaboration from '@tiptap/extension-collaboration';
-import CollaborationCaret from '@tiptap/extension-collaboration-caret';
+import { StarterKit } from '@tiptap/starter-kit';
+import { Collaboration } from '@tiptap/extension-collaboration';
+import { CollaborationCaret } from '@tiptap/extension-collaboration-caret';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
-import Image from '@tiptap/extension-image';
-import Highlight from '@tiptap/extension-highlight';
-import Mathematics from '@tiptap/extension-mathematics';
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { Image } from '@tiptap/extension-image';
+import { Highlight } from '@tiptap/extension-highlight';
+import { Mathematics } from '@tiptap/extension-mathematics';
+import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { Placeholder } from '@tiptap/extensions';
 import { common, createLowlight } from 'lowlight';
 import * as Y from 'yjs';
@@ -69,7 +69,9 @@ const lowlight = createLowlight(common);
 export default function NoteEditor(props: Props) {
   const { noteId, user, palette, editable, strings } = props;
   const callbacks = useRef(props);
-  callbacks.current = props;
+  useLayoutEffect(() => {
+    callbacks.current = props;
+  });
 
   // Replica of the group doc. The native side owns storage and network; this copy
   // only exists so ProseMirror can bind to it. gc stays off like everywhere else.
@@ -150,6 +152,8 @@ export default function NoteEditor(props: Props) {
   );
 
   useDOMImperativeHandle(
+    // Expo's documented way to expose methods to native: the ref arrives as a prop.
+    // eslint-disable-next-line react-hooks/refs
     props.ref,
     () => ({
       applyUpdate(b64: unknown) {

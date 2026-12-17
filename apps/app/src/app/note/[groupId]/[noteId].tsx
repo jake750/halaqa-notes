@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { History, Layers } from 'lucide-react-native';
 import type { EditorPalette, SelectionInfo } from '@halaqa/core';
-import NoteEditor from '../../../editor/NoteEditor';
+import NoteEditor, { type NoteEditorRef } from '../../../editor/NoteEditor';
 import { useCards, useNote, usePresence, useProfile, useSession } from '../../../data/hooks';
 import { useEditorBridge } from '../../../features/useEditorBridge';
 import { pickImageAsDataUrl } from '../../../features/pickImage';
@@ -30,7 +30,8 @@ export default function NoteScreen() {
   const profile = useProfile();
   const here = usePresence(groupId).filter((p) => p.noteId === noteId);
   const cards = useCards(groupId, noteId);
-  const bridge = useEditorBridge(session, noteId);
+  const editorRef = useRef<NoteEditorRef>(null);
+  const bridge = useEditorBridge(session, noteId, editorRef);
   const [selection, setSelection] = useState<SelectionInfo | null>(null);
   const [cardOpen, setCardOpen] = useState(false);
   const [cardsOpen, setCardsOpen] = useState(false);
@@ -88,7 +89,7 @@ export default function NoteScreen() {
       />
       <View style={styles.editor}>
         <NoteEditor
-          ref={bridge.ref}
+          ref={editorRef}
           noteId={noteId}
           user={user}
           palette={palette}
@@ -103,7 +104,7 @@ export default function NoteScreen() {
           }}
           onRequestImage={async () => {
             const img = await pickImageAsDataUrl().catch(() => null);
-            if (img) bridge.ref.current?.insertImage(img.dataUrl, img.alt);
+            if (img) editorRef.current?.insertImage(img.dataUrl, img.alt);
           }}
           dom={{ style: { flex: 1 }, containerStyle: { flex: 1 }, scrollEnabled: true, keyboardDisplayRequiresUserAction: false }}
         />
@@ -116,7 +117,7 @@ export default function NoteScreen() {
         onClose={() => setCardOpen(false)}
         onSaved={() => {
           setCardOpen(false);
-          bridge.ref.current?.markCard();
+          editorRef.current?.markCard();
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
           toast(t.cardSaved);
         }}

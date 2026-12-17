@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -36,12 +36,8 @@ export default function Session() {
   const total = queue.length;
   const finished = !item;
 
-  const preview = useMemo(() => {
-    if (!item) return null;
-    const now = Date.now();
-    const p = scheduler.preview(item.state ?? scheduler.newState(now), now);
-    return { 1: p[1] - now, 2: p[2] - now, 3: p[3] - now, 4: p[4] - now } as Record<Grade, number>;
-  }, [item, scheduler]);
+  // Intervals for the four buttons, computed when the answer is revealed.
+  const [preview, setPreview] = useState<Record<Grade, number> | null>(null);
 
   const noteTitle = useMemo(() => {
     if (!item) return '';
@@ -51,9 +47,12 @@ export default function Session() {
 
   const show = useCallback(() => {
     if (shown || !item) return;
+    const now = Date.now();
+    const p = scheduler.preview(item.state ?? scheduler.newState(now), now);
+    setPreview({ 1: p[1] - now, 2: p[2] - now, 3: p[3] - now, 4: p[4] - now });
     setShown(true);
-    flip.value = withSpring(1, springs.soft);
-  }, [shown, item, flip]);
+    flip.set(withSpring(1, springs.soft));
+  }, [shown, item, flip, scheduler]);
 
   const grade = useCallback(
     (g: Grade) => {
@@ -65,29 +64,27 @@ export default function Session() {
       if (state.dueAt - now < RELEARN_WINDOW) setQueue((q) => [...q, { ...item, state }]);
       setDone((n) => n + 1);
       setShown(false);
-      flip.value = 0;
-      enter.value = 0;
-      enter.value = withSequence(withTiming(0, { duration: 1 }), withSpring(1, springs.bounce));
+      setPreview(null);
+      flip.set(0);
+      enter.set(withSequence(withTiming(0, { duration: 1 }), withSpring(1, springs.bounce)));
       setIndex((i) => i + 1);
     },
     [item, shown, scheduler, flip, enter],
   );
 
   // Keyboard on the web: Space shows the answer, 1-4 grade it, Esc leaves.
-  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
-  keyHandler.current = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') router.back();
-    else if (e.key === ' ' || e.key === 'Enter') {
-      e.preventDefault();
-      show();
-    } else if (['1', '2', '3', '4'].includes(e.key)) grade(Number(e.key) as Grade);
-  };
   useEffect(() => {
     if (Platform.OS !== 'web') return;
-    const h = (e: KeyboardEvent) => keyHandler.current(e);
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') router.back();
+      else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        show();
+      } else if (['1', '2', '3', '4'].includes(e.key)) grade(Number(e.key) as Grade);
+    };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, []);
+  }, [show, grade]);
 
   const frontStyle = useAnimatedStyle(() => ({
     opacity: interpolate(flip.value, [0, 0.5, 0.51, 1], [1, 1, 0, 0]),

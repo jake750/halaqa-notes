@@ -26,9 +26,9 @@ export default function You() {
   const profile = useProfile();
   const { reviews, log, settings } = useReviewData();
   const decks = useDecks();
+  const [now] = useState(() => Date.now());
 
   const stats = useMemo(() => {
-    const now = Date.now();
     const keys = decks.flatMap((d) => d.cards.map((card) => `${d.groupId}/${card.id}`));
     const states = keys.map((k) => reviews[k]);
     return {
@@ -40,7 +40,7 @@ export default function You() {
       forecast: forecast(states.filter((s): s is NonNullable<typeof s> => !!s), now, 7),
       maturity: maturity(states),
     };
-  }, [decks, reviews, log]);
+  }, [decks, reviews, log, now]);
 
   return (
     <Screen bottomInset={TAB_BAR_SPACE}>
@@ -79,7 +79,7 @@ export default function You() {
       </Section>
 
       <Section title={t.next7Days}>
-        <Forecast values={stats.forecast} />
+        <Forecast values={stats.forecast} now={now} />
       </Section>
 
       <Section title={t.maturityTitle}>
@@ -130,7 +130,7 @@ function Heatmap({ days }: { days: { day: number; count: number }[] }) {
   );
 }
 
-function Forecast({ values }: { values: number[] }) {
+function Forecast({ values, now }: { values: number[]; now: number }) {
   const { c, lang } = useTheme();
   const max = Math.max(1, ...values);
   const fmt = new Intl.DateTimeFormat(lang, { weekday: 'narrow' });
@@ -145,7 +145,7 @@ function Forecast({ values }: { values: number[] }) {
             <View style={[styles.bar, { height: `${Math.max(4, (v / max) * 100)}%`, backgroundColor: v ? c.accent : c.sunken }]} />
           </View>
           <T variant="micro" tone={i === 0 ? 'accent' : 'faint'}>
-            {fmt.format(Date.now() + i * DAY)}
+            {fmt.format(now + i * DAY)}
           </T>
         </View>
       ))}

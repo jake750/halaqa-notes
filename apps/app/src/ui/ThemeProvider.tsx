@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { Platform, useColorScheme, View } from 'react-native';
 import { setSetting, useSettingsValue } from '../data/settings';
 import { useLang, type Lang } from '../lib/i18n';
@@ -49,14 +49,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const c = palettes[scheme];
   const rtl = lang === 'ar';
 
-  if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     document.documentElement.style.colorScheme = scheme;
     document.documentElement.style.backgroundColor = c.bg;
     document.documentElement.lang = lang;
     document.documentElement.dir = rtl ? 'rtl' : 'ltr';
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', c.bg);
-  }
+  }, [scheme, c.bg, lang, rtl]);
 
   const value = useMemo<ThemeValue>(
     () => ({

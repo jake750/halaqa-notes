@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import * as Y from 'yjs';
 import { encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { fromBase64, saveVersion, toBase64, touchNote } from '@halaqa/core';
@@ -16,16 +16,16 @@ const TOUCH_EVERY_MS = 4_000;
  *   editor update -> apply here with origin 'editor' (then storage + network pick it up)
  *   presence      -> other people's carets flow in, my caret flows out through awareness
  */
-export function useEditorBridge(session: GroupSession | undefined, noteId: string) {
-  const ref = useRef<NoteEditorRef>(null);
+export function useEditorBridge(session: GroupSession | undefined, noteId: string, ref: RefObject<NoteEditorRef | null>) {
   const ready = useRef(false);
   const edited = useRef(false);
   const lastTouch = useRef(0);
-  const lastVersion = useRef(Date.now());
+  const lastVersion = useRef(0);
 
   useEffect(() => {
     if (!session) return;
     const { doc, awareness } = session;
+    lastVersion.current = Date.now();
     session.setPresence({ noteId, cursor: null });
 
     const onUpdate = (update: Uint8Array, origin: unknown) => {
@@ -49,7 +49,7 @@ export function useEditorBridge(session: GroupSession | undefined, noteId: strin
         saveVersion(doc, { noteId, by: p.id, byName: p.name });
       }
     };
-  }, [session, noteId]);
+  }, [session, noteId, ref]);
 
   const onReady = useCallback(
     async (stateVector: string) => {
@@ -60,7 +60,7 @@ export function useEditorBridge(session: GroupSession | undefined, noteId: strin
       const others = [...session.awareness.getStates().keys()].filter((id) => id !== session.doc.clientID);
       if (others.length) ref.current?.applyAwareness(toBase64(encodeAwarenessUpdate(session.awareness, others)));
     },
-    [session],
+    [session, ref],
   );
 
   const onLocalUpdate = useCallback(
@@ -89,5 +89,5 @@ export function useEditorBridge(session: GroupSession | undefined, noteId: strin
     [session, noteId],
   );
 
-  return { ref, onReady, onLocalUpdate, onCursor };
+  return { onReady, onLocalUpdate, onCursor };
 }

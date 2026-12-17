@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ArrowRight, Link2, Plus } from 'lucide-react-native';
 import { listCards, listMembers, listNotes } from '@halaqa/core';
-import { useGroupRefs, useNoteSummaries, useProfile, useQueue, useYSelector } from '../../data/hooks';
+import { useGroupRefs, useNoteSummaries, useProfile, useQueue, useYSelector , usePresence } from '../../data/hooks';
 import { getStore } from '../../data/store';
 import { useT } from '../../lib/i18n';
 import { NewGroupSheet, JoinGroupSheet } from '../../features/GroupSheets';
@@ -18,7 +18,7 @@ import { SyncPill } from '../../ui/SyncPill';
 import { T } from '../../ui/Text';
 import { radius, space, STAGGER_MS } from '../../ui/theme';
 import { useTheme } from '../../ui/ThemeProvider';
-import { usePresence } from '../../data/hooks';
+
 import type { GroupRef } from '@halaqa/core';
 
 const enter = (i: number) => FadeInDown.springify().damping(18).delay(Math.min(i, 8) * STAGGER_MS);
