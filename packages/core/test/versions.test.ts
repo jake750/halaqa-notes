@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { createGroupDoc, createNote, listVersions, noteFragment, notePlainText, restoreVersion, saveVersion, versionText } from '../src';
-import { paragraph, syncDocs } from './helpers';
+import {
+  checkpointOfflineEdits,
+  createGroupDoc,
+  createNote,
+  listVersions,
+  noteFragment,
+  notePlainText,
+  restoreVersion,
+  saveVersion,
+  versionText,
+} from '../src';
+import { OfflineClient, paragraph, syncDocs } from './helpers';
 
 describe('version history', () => {
   it('saves snapshots, skips duplicates, shows old text, restores as a mergeable edit', () => {
@@ -43,6 +53,104 @@ describe('version history', () => {
     const late = createGroupDoc();
     Y.applyUpdate(late, Y.encodeStateAsUpdate(doc));
     expect(versionText(late, listVersions(late, id).find((x) => x.id === v.id)!)).toBe('first draft');
+  });
+
+  describe('restore while a classmate is editing offline', () => {
+    /** A and B share a note with three paragraphs; v1 is taken; A then rewrites the middle one. */
+    function setup() {
+      const a = new OfflineClient(1);
+      const b = new OfflineClient(2);
+      const id = createNote(a.doc, { by: 'a' });
+      noteFragment(a.doc, id).insert(0, [paragraph('Intro stays.'), paragraph('Mitochondria make ATP.'), paragraph('Outro stays.')]);
+      const v1 = saveVersion(a.doc, { noteId: id, by: 'a', byName: 'A' })!;
+      const mid = noteFragment(a.doc, id).get(1) as Y.XmlElement;
+      (mid.get(0) as Y.XmlText).insert(22, ' Wrong claim.');
+      a.flushTo(b.doc);
+      b.outbox.length = 0;
+      a.outbox.length = 0;
+      expect(notePlainText(b.doc, id)).toBe('Intro stays.\nMitochondria make ATP. Wrong claim.\nOutro stays.');
+      return { a, b, id, v1 };
+    }
+    const textOf = (doc: Y.Doc, id: string, i: number) => (noteFragment(doc, id).get(i) as Y.XmlElement).get(0) as Y.XmlText;
+
+    it('keeps words typed in an unchanged paragraph', () => {
+      const { a, b, id, v1 } = setup();
+      textOf(b.doc, id, 0).insert(5, ' (B was here)');
+      restoreVersion(a.doc, v1, { by: 'a', byName: 'A' });
+      a.flushTo(b.doc);
+      b.flushTo(a.doc);
+      expect(notePlainText(a.doc, id)).toBe('Intro (B was here) stays.\nMitochondria make ATP.\nOutro stays.');
+      expect(notePlainText(b.doc, id)).toBe(notePlainText(a.doc, id));
+    });
+
+    it('keeps words typed in the paragraph the restore rewrites', () => {
+      const { a, b, id, v1 } = setup();
+      textOf(b.doc, id, 1).insert(0, 'NB: ');
+      restoreVersion(a.doc, v1, { by: 'a', byName: 'A' });
+      a.flushTo(b.doc);
+      b.flushTo(a.doc);
+      expect(notePlainText(a.doc, id)).toBe('Intro stays.\nNB: Mitochondria make ATP.\nOutro stays.');
+      expect(notePlainText(b.doc, id)).toBe(notePlainText(a.doc, id));
+    });
+
+    it('keeps a whole paragraph added at the same time', () => {
+      const { a, b, id, v1 } = setup();
+      noteFragment(b.doc, id).insert(3, [paragraph('New idea from B.')]);
+      restoreVersion(a.doc, v1, { by: 'a', byName: 'A' });
+      b.flushTo(a.doc);
+      a.flushTo(b.doc);
+      expect(notePlainText(a.doc, id)).toBe('Intro stays.\nMitochondria make ATP.\nOutro stays.\nNew idea from B.');
+      expect(notePlainText(b.doc, id)).toBe(notePlainText(a.doc, id));
+    });
+
+    it('keeps formatting that the version had', () => {
+      const a = new OfflineClient(1);
+      const id = createNote(a.doc, { by: 'a' });
+      const p = new Y.XmlElement('paragraph');
+      const t = new Y.XmlText();
+      p.insert(0, [t]);
+      noteFragment(a.doc, id).insert(0, [p]);
+      t.insert(0, 'The ', {});
+      t.insert(4, 'cell', { bold: true });
+      t.insert(8, ' wall.', {});
+      const v1 = saveVersion(a.doc, { noteId: id, by: 'a', byName: 'A' })!;
+      t.format(4, 4, { bold: null });
+      t.insert(10, 'ed');
+      restoreVersion(a.doc, v1, { by: 'a', byName: 'A' });
+      expect(t.toDelta()).toEqual([{ insert: 'The ' }, { insert: 'cell', attributes: { bold: true } }, { insert: ' wall.' }]);
+    });
+
+    it('a paragraph that only exists after the version is removed, but an offline checkpoint keeps its words', () => {
+      const a = new OfflineClient(1);
+      const b = new OfflineClient(2);
+      const id = createNote(a.doc, { by: 'a' });
+      noteFragment(a.doc, id).insert(0, [paragraph('Kept.')]);
+      const v1 = saveVersion(a.doc, { noteId: id, by: 'a', byName: 'A' })!;
+      noteFragment(a.doc, id).insert(1, [paragraph('Added later.')]);
+      a.flushTo(b.doc);
+      a.outbox.length = 0;
+      // B is offline and types inside the paragraph that the restore will remove.
+      textOf(b.doc, id, 1).insert(0, 'Important: ');
+      restoreVersion(a.doc, v1, { by: 'a', byName: 'A' });
+      // Before B merges, the app saves what B wrote offline.
+      const [checkpoint] = checkpointOfflineEdits(b.doc, [id], { by: 'b', byName: 'B' });
+      a.flushTo(b.doc);
+      b.flushTo(a.doc);
+      expect(notePlainText(b.doc, id)).toBe('Kept.');
+      expect(notePlainText(a.doc, id)).toBe('Kept.');
+      const inHistory = listVersions(a.doc, id).find((v) => v.id === checkpoint!.id)!;
+      expect(inHistory.label).toBe('Offline edits');
+      expect(versionText(a.doc, inHistory)).toBe('Kept.\nImportant: Added later.');
+    });
+  });
+
+  it('skips duplicates by hash without rebuilding old docs', () => {
+    const doc = createGroupDoc();
+    const id = createNote(doc, { by: 'a' });
+    noteFragment(doc, id).insert(0, [paragraph('same')]);
+    const v = saveVersion(doc, { noteId: id, by: 'a', byName: 'A' })!;
+    expect(v.hash).toMatch(/^[0-9a-z]+$/);
+    expect(saveVersion(doc, { noteId: id, by: 'a', byName: 'A' })).toBeNull();
   });
 
   it('refuses to snapshot a garbage-collected doc', () => {
