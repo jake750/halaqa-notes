@@ -25,6 +25,17 @@ export function openDocStore(name: string, doc: Y.Doc): DocStore {
   let destroyed = false;
   const queue: Uint8Array[] = [];
   let flushing: Promise<void> | null = null;
+  /** Rows written for this doc since it was last compacted. */
+  let rows = 0;
+
+  const compact = async (d: SQLite.SQLiteDatabase) => {
+    const full = Y.encodeStateAsUpdate(doc);
+    await d.withTransactionAsync(async () => {
+      await d.runAsync('DELETE FROM updates WHERE doc = ?', name);
+      await d.runAsync('INSERT INTO updates (doc, data) VALUES (?, ?)', name, full);
+    });
+    rows = 1;
+  };
 
   const flush = async () => {
     const d = await db();
@@ -32,7 +43,10 @@ export function openDocStore(name: string, doc: Y.Doc): DocStore {
       const batch = queue.splice(0);
       const merged = batch.length === 1 ? batch[0]! : Y.mergeUpdates(batch);
       await d.runAsync('INSERT INTO updates (doc, data) VALUES (?, ?)', name, merged);
+      rows++;
     }
+    // Compact while the app runs too, not only at startup, so long sessions stay small.
+    if (rows > COMPACT_AFTER && !destroyed) await compact(d);
     flushing = null;
   };
 
@@ -47,28 +61,25 @@ export function openDocStore(name: string, doc: Y.Doc): DocStore {
 
   const whenLoaded = (async () => {
     const d = await db();
-    const rows = await d.getAllAsync<{ id: number; data: Uint8Array }>('SELECT id, data FROM updates WHERE doc = ? ORDER BY id', name);
-    if (rows.length > 0) {
-      const merged = Y.mergeUpdates(rows.map((r) => new Uint8Array(r.data)));
-      Y.applyUpdate(doc, merged, ORIGIN);
-      if (rows.length > COMPACT_AFTER) {
-        const lastId = rows[rows.length - 1]!.id;
-        await d.withTransactionAsync(async () => {
-          await d.runAsync('DELETE FROM updates WHERE doc = ? AND id <= ?', name, lastId);
-          await d.runAsync('INSERT INTO updates (doc, data) VALUES (?, ?)', name, merged);
-        });
-      }
-    }
+    const stored = await d.getAllAsync<{ id: number; data: Uint8Array }>('SELECT id, data FROM updates WHERE doc = ? ORDER BY id', name);
+    rows = stored.length;
+    if (stored.length > 0) Y.applyUpdate(doc, Y.mergeUpdates(stored.map((r) => new Uint8Array(r.data))), ORIGIN);
     doc.on('update', onUpdate);
+    if (rows > COMPACT_AFTER) await compact(d);
   })();
+
+  const destroy = () => {
+    destroyed = true;
+    doc.off('update', onUpdate);
+  };
 
   return {
     whenLoaded,
-    destroy: () => {
-      destroyed = true;
-      doc.off('update', onUpdate);
-    },
+    destroy,
     clear: async () => {
+      // Stop writing first and let an in-flight flush finish, so it can't re-insert rows after the delete.
+      destroy();
+      await flushing?.catch(() => {});
       const d = await db();
       await d.runAsync('DELETE FROM updates WHERE doc = ?', name);
     },
