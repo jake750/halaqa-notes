@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import Animated, { FadeIn, ZoomIn, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, interpolate } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Check, X } from 'lucide-react-native';
+import { createScheduler, formatInterval, getNote, recordReview, type Grade, type QueueItem } from '@halaqa/core';
+import { useQueue, useReviewData } from '../data/hooks';
+import { getStore } from '../data/store';
+import { useT } from '../lib/i18n';
+import { Button } from '../ui/Button';
+import { PressableScale } from '../ui/Pressable';
+import { T } from '../ui/Text';
+import { radius, space, springs } from '../ui/theme';
+import { useTheme } from '../ui/ThemeProvider';
+
+const RELEARN_WINDOW = 20 * 60_000;
+
+export default function Session() {
+  const t = useT();
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { queue: initial } = useQueue();
+  const { settings } = useReviewData();
+  const scheduler = useMemo(() => createScheduler({ desiredRetention: settings.desiredRetention, fuzz: true }), [settings.desiredRetention]);
+  // Freeze the queue when the session starts so cards don't reshuffle under your thumb.
+  const [queue, setQueue] = useState<QueueItem[]>(() => initial);
+  const [index, setIndex] = useState(0);
+  const [shown, setShown] = useState(false);
+  const [done, setDone] = useState(0);
+  const flip = useSharedValue(0);
+  const enter = useSharedValue(1);
+
+  const item = queue[index];
+  const total = queue.length;
+  const finished = !item;
+
+  const preview = useMemo(() => {
+    if (!item) return null;
+    const now = Date.now();
+    const p = scheduler.preview(item.state ?? scheduler.newState(now), now);
+    return { 1: p[1] - now, 2: p[2] - now, 3: p[3] - now, 4: p[4] - now } as Record<Grade, number>;
+  }, [item, scheduler]);
+
+  const noteTitle = useMemo(() => {
+    if (!item) return '';
+    const s = getStore().session(item.groupId);
+    return (s && getNote(s.doc, item.card.noteId)?.title) || '';
+  }, [item]);
+
+  const show = useCallback(() => {
+    if (shown || !item) return;
+    setShown(true);
+    flip.value = withSpring(1, springs.soft);
+  }, [shown, item, flip]);
+
+  const grade = useCallback(
+    (g: Grade) => {
+      if (!item || !shown) return;
+      const now = Date.now();
+      const { state, log } = scheduler.grade(item.state ?? scheduler.newState(now), g, now, item.key);
+      recordReview(getStore().personal, item.key, state, log);
+      if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
+      if (state.dueAt - now < RELEARN_WINDOW) setQueue((q) => [...q, { ...item, state }]);
+      setDone((n) => n + 1);
+      setShown(false);
+      flip.value = 0;
+      enter.value = 0;
+      enter.value = withSequence(withTiming(0, { duration: 1 }), withSpring(1, springs.bounce));
+      setIndex((i) => i + 1);
+    },
+    [item, shown, scheduler, flip, enter],
+  );
+
+  // Keyboard on the web: Space shows the answer, 1-4 grade it, Esc leaves.
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandler.current = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') router.back();
+    else if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      show();
+    } else if (['1', '2', '3', '4'].includes(e.key)) grade(Number(e.key) as Grade);
+  };
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const h = (e: KeyboardEvent) => keyHandler.current(e);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  const frontStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(flip.value, [0, 0.5, 0.51, 1], [1, 1, 0, 0]),
+    transform: [{ perspective: 1200 }, { rotateY: `${flip.value * 180}deg` }],
+  }));
+  const backStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(flip.value, [0, 0.49, 0.5, 1], [0, 0, 1, 1]),
+    transform: [{ perspective: 1200 }, { rotateY: `${flip.value * 180 - 180}deg` }],
+  }));
+  const cardIn = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [{ translateY: (1 - enter.value) * 30 }, { scale: 0.94 + 0.06 * enter.value }],
+  }));
+
+  const progress = total === 0 ? 1 : Math.min(1, index / total);
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.lg }]}>
+      <View style={styles.top}>
+        <PressableScale accessibilityLabel={t.cancel} onPress={() => router.back()} style={[styles.close, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <X size={20} color={c.text} />
+        </PressableScale>
+        <View style={[styles.track, { backgroundColor: c.sunken }]}>
+          <View style={[styles.fill, { backgroundColor: c.accent, width: `${progress * 100}%` }]} />
+        </View>
+        <T variant="caption" tone="muted" style={{ minWidth: 48, textAlign: 'right' }}>
+          {finished ? '' : t.left(total - index)}
+        </T>
+      </View>
+
+      {finished ? (
+        <View style={styles.doneWrap}>
+          <Animated.View entering={ZoomIn.springify().damping(10)} style={[styles.doneIcon, { backgroundColor: c.accentSoft }]}>
+            <Check size={44} color={c.accent} strokeWidth={2.6} />
+          </Animated.View>
+          <Animated.View entering={FadeIn.delay(120)}>
+            <T variant="title" align="center">
+              {done > 0 ? t.reviewDone : t.reviewEmpty}
+            </T>
+            <T tone="muted" align="center" style={{ marginTop: space.sm }}>
+              {done > 0 ? t.reviewDoneSub(done) : t.reviewEmptySub}
+            </T>
+          </Animated.View>
+          <Button label={t.done} size="lg" style={{ alignSelf: 'stretch', marginTop: space.xxl }} onPress={() => router.back()} />
+        </View>
+      ) : (
+        <>
+          <Animated.View style={[styles.cardArea, cardIn]}>
+            <PressableScale scaleTo={0.99} onPress={show} accessibilityLabel={shown ? item.card.back : t.showAnswer} style={{ flex: 1 }}>
+              <Animated.View style={[styles.face, { backgroundColor: c.surface, borderColor: c.border }, frontStyle]}>
+                <Meta noteTitle={noteTitle} isNew={!item.state || item.state.reps === 0} />
+                <View style={styles.center}>
+                  <T variant="title" align="center">
+                    {item.card.front}
+                  </T>
+                </View>
+                <T variant="caption" tone="faint" align="center">
+                  {t.showAnswer}
+                </T>
+              </Animated.View>
+              <Animated.View style={[styles.face, { backgroundColor: c.surface, borderColor: c.accent }, backStyle]}>
+                <Meta noteTitle={noteTitle} isNew={false} />
+                <View style={styles.center}>
+                  <T variant="callout" tone="muted" align="center">
+                    {item.card.front}
+                  </T>
+                  <View style={[styles.rule, { backgroundColor: c.border }]} />
+                  <T variant="title" align="center" tone="accent">
+                    {item.card.back}
+                  </T>
+                  {item.card.quote ? (
+                    <T variant="caption" tone="muted" align="center" style={{ marginTop: space.lg, fontStyle: 'italic' }}>
+                      “{item.card.quote}”
+                    </T>
+                  ) : null}
+                </View>
+              </Animated.View>
+            </PressableScale>
+          </Animated.View>
+
+          <View style={styles.actions}>
+            {shown && preview ? (
+              <Animated.View entering={FadeIn.duration(160)} style={styles.grades}>
+                {([1, 2, 3, 4] as Grade[]).map((g) => (
+                  <GradeButton key={g} grade={g} label={[t.again, t.hard, t.good, t.easy][g - 1]!} interval={formatInterval(preview[g])} onPress={() => grade(g)} />
+                ))}
+              </Animated.View>
+            ) : (
+              <Button label={t.showAnswer} size="lg" onPress={show} style={{ alignSelf: 'stretch' }} />
+            )}
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+function Meta({ noteTitle, isNew }: { noteTitle: string; isNew: boolean }) {
+  const t = useT();
+  const { c } = useTheme();
+  return (
+    <View style={styles.meta}>
+      <T variant="caption" tone="faint" numberOfLines={1} style={{ flex: 1 }}>
+        {noteTitle ? `${t.fromNote} ${noteTitle}` : ''}
+      </T>
+      {isNew ? (
+        <View style={[styles.newTag, { backgroundColor: c.accentSoft }]}>
+          <T variant="micro" tone="accent">
+            {t.newCard}
+          </T>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function GradeButton({ grade, label, interval, onPress }: { grade: Grade; label: string; interval: string; onPress: () => void }) {
+  const { c } = useTheme();
+  const tone = grade === 1 ? c.danger : grade === 2 ? c.warn : grade === 3 ? c.accent : '#3E63DD';
+  return (
+    <PressableScale accessibilityLabel={`${label}, ${interval}`} onPress={onPress} style={[styles.grade, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <T variant="caption" weight={600} style={{ color: tone }}>
+        {label}
+      </T>
+      <T variant="micro" tone="muted" style={{ marginTop: 2 }}>
+        {interval}
+      </T>
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, paddingHorizontal: space.xl, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  close: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
+  track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 3 },
+  cardArea: { flex: 1, marginVertical: space.xl, maxHeight: 520 },
+  face: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    padding: space.xl,
+    backfaceVisibility: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: space.lg },
+  rule: { height: 1, alignSelf: 'stretch', marginVertical: space.lg },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 22 },
+  newTag: { paddingHorizontal: 8, height: 20, borderRadius: 10, justifyContent: 'center' },
+  actions: { minHeight: 64, justifyContent: 'flex-end' },
+  grades: { flexDirection: 'row', gap: space.sm },
+  grade: { flex: 1, height: 64, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  doneWrap: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: space.lg },
+  doneIcon: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', marginBottom: space.xl },
+});

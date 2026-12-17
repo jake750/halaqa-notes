@@ -181,7 +181,7 @@ export function fragmentText(fragment: Y.XmlFragment | Y.XmlElement): string {
         const inner: string[] = [];
         walk(child, inner);
         const joined = inner.join(isInline(child.nodeName) ? '' : '\n');
-        sink.push(child.nodeName === 'mathematics' || child.nodeName === 'inlineMath' ? String(child.getAttribute('latex') ?? joined) : joined);
+        sink.push(child.nodeName === 'blockMath' || child.nodeName === 'inlineMath' ? String(child.getAttribute('latex') ?? joined) : joined);
       }
     }
   };
