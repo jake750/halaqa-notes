@@ -104,10 +104,15 @@ def two_devices(p, browser):
     open_sample_note(a)
     open_sample_note(b)
 
-    def para(page):
-        return page.locator('.ProseMirror p').first
+    def to_paragraph_end(page):
+        # Click the last line of the first paragraph, then End: lands at the end of the paragraph.
+        p = page.locator('.ProseMirror p').first
+        box = p.bounding_box()
+        p.click(position={'x': box['width'] - 4, 'y': box['height'] - 6})
+        page.keyboard.press('End')
 
     frames = []
+    durations = []
 
     def frame(hold=1):
         left = Image.open(io.BytesIO(a.screenshot(scale='css')))
@@ -116,27 +121,25 @@ def two_devices(p, browser):
         canvas = Image.new('RGB', (left.width + right.width + gap * 3, left.height + gap * 2), (31, 107, 85))
         canvas.paste(left, (gap, gap))
         canvas.paste(right, (left.width + gap * 2, gap))
-        for _ in range(hold):
-            frames.append(canvas.convert('P', palette=Image.ADAPTIVE, colors=128))
+        frames.append(canvas.convert('P', palette=Image.ADAPTIVE, colors=128))
+        durations.append(260 * hold)
 
     frame(4)
     # Amal (right, light) types; Fourat (left, dark) sees it live with her caret.
-    para(b).click()
-    b.keyboard.press('End')
+    to_paragraph_end(b)
     for chunk in [' Amal', ': see', ' p. 42', ' for the', ' diagram.']:
         b.keyboard.type(chunk, delay=40)
         a.wait_for_timeout(350)
         frame()
     frame(4)
     # Fourat answers in Arabic.
-    para(a).click()
-    a.keyboard.press('End')
+    to_paragraph_end(a)
     for chunk in [' شكرًا', ' يا', ' أمل!']:
         a.keyboard.type(chunk, delay=40)
         b.wait_for_timeout(350)
         frame()
     frame(8)
-    frames[0].save(OUT / 'two-devices.gif', save_all=True, append_images=frames[1:], duration=220, loop=0, optimize=True)
+    frames[0].save(OUT / 'two-devices.gif', save_all=True, append_images=frames[1:], duration=durations, loop=0, optimize=True)
     print('wrote two-devices.gif', len(frames), 'frames')
     a_ctx.close()
     b_ctx.close()
