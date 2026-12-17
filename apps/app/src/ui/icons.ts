@@ -1,0 +1,29 @@
+// Icons used by the app, imported one file each: Metro does not tree-shake, so importing
+// from the lucide-react-native barrel bundled all ~1,700 icons. Add new icons here.
+export { default as ArchiveRestore } from 'lucide-react-native/icons/archive-arrow-up';
+export { default as ArrowRight } from 'lucide-react-native/icons/arrow-right';
+export { default as BookOpenText } from 'lucide-react-native/icons/book-open-text';
+export { default as Check } from 'lucide-react-native/icons/check';
+export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';
+export { default as Cloud } from 'lucide-react-native/icons/cloud';
+export { default as CloudOff } from 'lucide-react-native/icons/cloud-off';
+export { default as Copy } from 'lucide-react-native/icons/copy';
+export { default as HardDrive } from 'lucide-react-native/icons/hard-drive';
+export { default as History } from 'lucide-react-native/icons/rotate-ccw-clock';
+export { default as KeyRound } from 'lucide-react-native/icons/key-round';
+export { default as Layers } from 'lucide-react-native/icons/layers';
+export { default as Link2 } from 'lucide-react-native/icons/link-horizontal';
+export { default as LogOut } from 'lucide-react-native/icons/log-out';
+export { default as Minus } from 'lucide-react-native/icons/minus';
+export { default as MoreHorizontal } from 'lucide-react-native/icons/ellipsis';
+export { default as NotebookPen } from 'lucide-react-native/icons/notebook-pen';
+export { default as Pencil } from 'lucide-react-native/icons/pencil';
+export { default as Play } from 'lucide-react-native/icons/play';
+export { default as Plus } from 'lucide-react-native/icons/plus';
+export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
+export { default as Search } from 'lucide-react-native/icons/search';
+export { default as Share2 } from 'lucide-react-native/icons/share-2';
+export { default as Trash2 } from 'lucide-react-native/icons/trash';
+export { default as UserPlus } from 'lucide-react-native/icons/user-plus';
+export { default as UserRound } from 'lucide-react-native/icons/user-round';
+export { default as X } from 'lucide-react-native/icons/x';
