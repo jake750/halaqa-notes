@@ -1,61 +1,54 @@
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { addCard, type SelectionInfo } from '@halaqa/core';
-import { getStore } from '../data/store';
+import { addCard, updateCard, type Card, type SelectionInfo } from '@halaqa/core';
+import { useProfile, useSession } from '../data/hooks';
+import { draftFromSelection } from './cards';
 import { useT } from '../lib/i18n';
 import { Button } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 import { T } from '../ui/Text';
 import { space } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { useInputStyle } from './GroupSheets';
+import { useInputStyle } from '../ui/Field';
 
-/**
- * Highlight -> card. The highlighted words become the answer and the sentence around
- * them becomes a fill-in-the-blank question, which is usually the card you wanted;
- * both stay editable before saving.
- */
-export function draftFromSelection(sel: SelectionInfo): { front: string; back: string } {
-  const answer = sel.text.trim();
-  const context = sel.context.trim();
-  if (context && context !== answer && context.includes(answer) && context.length < 400) {
-    return { front: context.replace(answer, '____'), back: answer };
-  }
-  return { front: '', back: answer };
-}
-
+/** Make a card from a highlight, or edit an existing card (`card`). */
 export function CardSheet({
   open,
-  selection,
+  selection = null,
+  card = null,
   groupId,
   noteId,
   onClose,
   onSaved,
 }: {
   open: boolean;
-  selection: SelectionInfo | null;
+  selection?: SelectionInfo | null;
+  card?: Card | null;
   groupId: string;
   noteId: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const t = useT();
+  const key = card ? `card:${card.id}` : selection ? `${selection.text}|${selection.context}|${selection.offset ?? ''}` : 'none';
   return (
-    <Sheet open={open} onClose={onClose} title={t.makeCard} scroll>
-      {/* Keyed by the selection so each new highlight starts a fresh draft. */}
-      <CardForm key={selection ? `${selection.text}|${selection.context}` : 'none'} selection={selection} groupId={groupId} noteId={noteId} onClose={onClose} onSaved={onSaved} />
+    <Sheet open={open} onClose={onClose} title={card ? t.editCard : t.makeCard} scroll>
+      {/* Keyed so each new highlight (or card) starts a fresh draft. */}
+      <CardForm key={key} selection={selection} card={card} groupId={groupId} noteId={noteId} onClose={onClose} onSaved={onSaved} />
     </Sheet>
   );
 }
 
 function CardForm({
   selection,
+  card,
   groupId,
   noteId,
   onClose,
   onSaved,
 }: {
   selection: SelectionInfo | null;
+  card: Card | null;
   groupId: string;
   noteId: string;
   onClose: () => void;
@@ -64,12 +57,14 @@ function CardForm({
   const t = useT();
   const { c } = useTheme();
   const input = useInputStyle();
-  const [front, setFront] = useState(() => (selection ? draftFromSelection(selection).front : ''));
-  const [back, setBack] = useState(() => (selection ? draftFromSelection(selection).back : ''));
+  const session = useSession(groupId);
+  const profile = useProfile();
+  const [front, setFront] = useState(() => card?.front ?? (selection ? draftFromSelection(selection).front : ''));
+  const [back, setBack] = useState(() => card?.back ?? (selection ? draftFromSelection(selection).back : ''));
   const save = () => {
-    const session = getStore().session(groupId);
     if (!session || !front.trim() || !back.trim()) return;
-    addCard(session.doc, { noteId, front, back, quote: selection?.context ?? '', by: getStore().profile.id });
+    if (card) updateCard(session.doc, card.id, { front: front.trim(), back: back.trim() });
+    else addCard(session.doc, { noteId, front, back, quote: selection?.context.trim() ?? '', by: profile.id });
     onSaved();
   };
   return (
@@ -99,9 +94,11 @@ function CardForm({
         style={[input, styles.multi]}
         accessibilityLabel={t.cardBack}
       />
-      <T variant="caption" tone="faint" style={{ marginTop: space.sm }}>
-        {t.clozeHint}
-      </T>
+      {card ? null : (
+        <T variant="caption" tone="faint" style={{ marginTop: space.sm }}>
+          {t.clozeHint}
+        </T>
+      )}
       <View style={styles.row}>
         <Button label={t.cancel} kind="secondary" style={{ flex: 1 }} onPress={onClose} />
         <Button label={t.save} style={{ flex: 1 }} disabled={!front.trim() || !back.trim()} onPress={save} />
