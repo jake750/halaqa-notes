@@ -288,14 +288,25 @@ body {
 }
 
 .hq-bottom-space {
-  height: calc(140px + env(safe-area-inset-bottom));
+  height: 96px;
+}
+.hq-root {
+  display: flex;
+  flex-direction: column;
+}
+.hq-page {
+  flex: 1 0 auto;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 /* floating toolbar */
 .hq-toolbar-wrap {
-  position: fixed;
-  inset-inline: 0;
+  /* sticky, not fixed: on the web the editor sits inside transformed, scrolling
+     containers where position: fixed would attach to the wrong box. */
+  position: sticky;
   bottom: calc(10px + env(safe-area-inset-bottom));
+  margin-top: -40px;
   display: flex;
   justify-content: center;
   padding: 0 10px;

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { History, Layers } from 'lucide-react-native';
@@ -87,7 +87,8 @@ export default function NoteScreen() {
           </>
         }
       />
-      <View style={styles.editor}>
+      {/* On the web the editor renders inline, so it needs its own scroller to keep the top bar in place. */}
+      <EditorScroller>
         <NoteEditor
           ref={editorRef}
           noteId={noteId}
@@ -108,7 +109,7 @@ export default function NoteScreen() {
           }}
           dom={{ style: { flex: 1 }, containerStyle: { flex: 1 }, scrollEnabled: true, keyboardDisplayRequiresUserAction: false }}
         />
-      </View>
+      </EditorScroller>
       <CardSheet
         open={cardOpen}
         selection={selection}
@@ -126,6 +127,17 @@ export default function NoteScreen() {
       <HistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} groupId={groupId} noteId={noteId} />
     </View>
   );
+}
+
+function EditorScroller({ children }: { children: React.ReactNode }) {
+  if (Platform.OS === 'web') {
+    return (
+      <ScrollView style={styles.editor} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    );
+  }
+  return <View style={styles.editor}>{children}</View>;
 }
 
 const styles = StyleSheet.create({

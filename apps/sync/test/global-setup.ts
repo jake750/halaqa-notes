@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Runs the real Worker + Durable Object locally (workerd via `wrangler dev`) unless
@@ -25,7 +26,7 @@ export async function setup() {
   const port = 8799;
   process.env.SYNC_URL = `http://127.0.0.1:${port}`;
   child = spawn('npx', ['wrangler', 'dev', '--port', String(port), '--ip', '127.0.0.1', '--log-level', 'warn'], {
-    cwd: new URL('..', import.meta.url),
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
     shell: process.platform === 'win32',
     stdio: ['ignore', 'inherit', 'inherit'],
     env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
