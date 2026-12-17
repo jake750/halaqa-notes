@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 export const SYNC_HOST = process.env.EXPO_PUBLIC_SYNC_HOST ?? 'halaqa-sync.fourat750.workers.dev';
 
 /** Public web app, used to build invite links that open anywhere. */
-export const WEB_BASE = process.env.EXPO_PUBLIC_WEB_BASE ?? 'https://halaqa-notes.pages.dev';
+export const WEB_BASE = process.env.EXPO_PUBLIC_WEB_BASE ?? 'https://halaqa-notes.fourat750.workers.dev';
 
 /**
  * On the web, `?profile=b` gives a tab its own local database and identity, so two

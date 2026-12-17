@@ -1,0 +1,10 @@
+// Web app: static Expo export served by Cloudflare Workers static assets (free tier).
+// Deploy: npx expo export -p web && npx wrangler deploy
+{
+  "name": "halaqa-notes",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

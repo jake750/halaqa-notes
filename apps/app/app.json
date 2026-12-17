@@ -29,7 +29,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "halaqa-notes.pages.dev",
+              "host": "halaqa-notes.fourat750.workers.dev",
               "pathPrefix": "/join"
             }
           ],
