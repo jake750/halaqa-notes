@@ -110,3 +110,20 @@ export function parseInvite(input: string): Invite | null {
   if (!secret || !/^[0-9A-Za-z]{16,128}$/.test(secret)) return null;
   return { secret, name: params.get('n') ?? '' };
 }
+
+/** The part of a y-partyserver provider the auth handshake needs. */
+export interface AuthProvider {
+  on(event: 'status', fn: (e: { status: string }) => void): void;
+  sendMessage(message: string): void;
+}
+
+/**
+ * The group key never goes in the socket URL (URLs end up in logs). Instead, the first
+ * message on every (re)connection is `auth:<key>`; the server holds everything else
+ * back until the key matches the room id.
+ */
+export function authenticateOnConnect(provider: AuthProvider, secret: string): void {
+  provider.on('status', ({ status }) => {
+    if (status === 'connected') provider.sendMessage(`auth:${secret}`);
+  });
+}

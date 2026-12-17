@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import YProvider from 'y-partyserver/provider';
 import {
+  authenticateOnConnect,
   createGroupDoc,
   createNote,
   listVersions,
@@ -10,6 +11,8 @@ import {
   randomSecret,
   roomIdFor,
   saveVersion,
+  stateVectorCovers,
+  fromBase64,
   versionText,
 } from '@halaqa/core';
 
@@ -23,14 +26,50 @@ afterEach(() => {
 });
 
 function connect(doc: Y.Doc, secret: string): YProvider {
+  // No key in the URL: it is sent as the first message.
   const provider = new YProvider(host(), roomIdFor(secret), doc, {
     party: 'group-room',
-    params: { key: secret },
     protocol: protocol(),
     disableBc: true,
+    connect: false,
   });
+  authenticateOnConnect(provider, secret);
+  void provider.connect();
   providers.push(provider);
   return provider;
+}
+
+/** Ask the server for something over the custom-message channel and wait for the reply. */
+function ask(p: YProvider, message: string, replyPrefix: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no reply to ${message}`)), 10_000);
+    const handler = (reply: string) => {
+      if (!reply.startsWith(replyPrefix)) return;
+      clearTimeout(timer);
+      p.off('custom-message', handler);
+      resolve(reply.slice(replyPrefix.length));
+    };
+    p.on('custom-message', handler);
+    p.sendMessage(message);
+  });
+}
+
+/** Open a raw socket to a room and report how the server ends it. */
+function rawSocket(room: string, first?: string | Uint8Array): Promise<{ code: number; got: number }> {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`${protocol()}://${host()}/parties/group-room/${room}`);
+    let got = 0;
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      if (typeof first === 'string') ws.send(first);
+      else if (first) ws.send(first.buffer as ArrayBuffer);
+    };
+    ws.onmessage = () => got++;
+    ws.onclose = (e) => resolve({ code: e.code, got });
+    setTimeout(() => {
+      ws.close();
+    }, 3000);
+  });
 }
 
 const synced = (p: YProvider) =>
@@ -121,22 +160,71 @@ describe('sync server (real Durable Object)', () => {
     expect(versionText(late, lateVersion)).toBe('draft one');
   });
 
-  it('rejects a connection without the group secret', async () => {
+  it('sends nothing to a socket without the group key, and closes it on a wrong key', async () => {
     const secret = randomSecret();
+    const doc = createGroupDoc();
+    const p = connect(doc, secret);
+    await synced(p);
+    createNote(doc, { by: 'a', title: 'secret notes' });
+    await new Promise((r) => setTimeout(r, 300));
     const room = roomIdFor(secret);
-    const opens = (key: string) =>
-      new Promise<boolean>((resolve) => {
-        const ws = new WebSocket(`${protocol()}://${host()}/parties/group-room/${room}?key=${key}`);
-        ws.onopen = () => {
-          ws.close();
-          resolve(true);
-        };
-        ws.onerror = () => resolve(false);
-      });
-    expect(await opens(randomSecret())).toBe(false);
-    expect(await opens(room)).toBe(false);
-    expect(await opens('')).toBe(false);
-    expect(await opens(secret)).toBe(true);
+
+    const wrong = await rawSocket(room, `__YPS:auth:${randomSecret()}`);
+    expect(wrong.code).toBe(4401);
+    expect(wrong.got).toBe(0);
+
+    // Silent socket: no document data, no presence.
+    const silent = await rawSocket(room);
+    expect(silent.got).toBe(0);
+
+    const right = await rawSocket(room, `__YPS:auth:${secret}`);
+    expect(right.got).toBeGreaterThan(0);
+
+    // Malformed room ids never reach a Durable Object.
+    const res = await fetch(`${base()}/parties/group-room/not-a-room`, { headers: { upgrade: 'websocket' } }).catch(() => null);
+    expect(res === null || res.status === 404).toBe(true);
+  });
+
+  it('confirms when the server has every edit of this device', async () => {
+    const secret = randomSecret();
+    const doc = createGroupDoc();
+    const p = connect(doc, secret);
+    await synced(p);
+    const id = createNote(doc, { by: 'a' });
+    noteFragment(doc, id).insert(0, [paragraph('acked?')]);
+    const sv = fromBase64(await ask(p, 'sv', 'sv:'));
+    expect(stateVectorCovers(sv, Y.encodeStateVector(doc))).toBe(true);
+    // A local edit the server can't have yet is detected.
+    p.disconnect();
+    noteFragment(doc, id).insert(1, [paragraph('offline')]);
+    expect(stateVectorCovers(sv, Y.encodeStateVector(doc))).toBe(false);
+  });
+
+  it('keeps hourly server backups that rebuild the group as it was', async () => {
+    const secret = randomSecret();
+    const doc = createGroupDoc();
+    const p = connect(doc, secret);
+    await synced(p);
+    const id = createNote(doc, { by: 'a' });
+    noteFragment(doc, id).insert(0, [paragraph('precious')]);
+    let list: { at: number }[] = [];
+    for (let i = 0; i < 20 && list.length === 0; i++) {
+      await new Promise((r) => setTimeout(r, 700));
+      list = JSON.parse(await ask(p, 'backups', 'backups:')) as { at: number }[];
+    }
+    expect(list.length).toBeGreaterThan(0);
+    const reply = await ask(p, `backup:${list[0]!.at}`, `backup:${list[0]!.at}:`);
+    // Someone wipes the note; the backup still rebuilds it.
+    noteFragment(doc, id).delete(0, 1);
+    const old = Y.createDocFromSnapshot(doc, Y.decodeSnapshotV2(fromBase64(reply)), createGroupDoc());
+    expect(notePlainText(old, id)).toBe('precious');
+  });
+
+  it('closes a socket that sends an oversized frame', async () => {
+    const secret = randomSecret();
+    const big = new Uint8Array(3 * 1024 * 1024);
+    const res = await rawSocket(roomIdFor(secret), big);
+    expect([1009, 1006, 1011]).toContain(res.code);
   });
 
   it('answers health checks and 404s unknown routes', async () => {
