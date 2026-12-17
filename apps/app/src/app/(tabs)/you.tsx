@@ -1,15 +1,19 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, TextInput, View, type GestureResponderEvent } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Minus, Plus } from 'lucide-react-native';
+import { router } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
+import { KeyRound, Minus, Plus } from '../../ui/icons';
 import { forecast, maturity, retention, reviewsPerDay, streak, updateProfile, updateSettings } from '@halaqa/core';
 import { useDecks, useProfile, useReviewData } from '../../data/hooks';
 import { setSetting } from '../../data/settings';
 import { getStore } from '../../data/store';
 import { useT } from '../../lib/i18n';
 import { percent } from '../../lib/format';
-import { useInputStyle } from '../../features/GroupSheets';
+import { useInputStyle } from '../../ui/Field';
 import { Avatar } from '../../ui/Avatar';
+import { Button } from '../../ui/Button';
+import { useToast } from '../../ui/Toast';
 import { Logo } from '../../ui/Logo';
 import { PressableScale } from '../../ui/Pressable';
 import { Screen, TAB_BAR_SPACE } from '../../ui/Screen';
@@ -164,7 +168,7 @@ function MaturityBar({ m }: { m: { new: number; learning: number; young: number;
   const { c } = useTheme();
   const total = Math.max(1, m.new + m.learning + m.young + m.mature);
   const parts = [
-    { label: t.mNew, value: m.new, color: '#3E63DD' },
+    { label: t.mNew, value: m.new, color: c.info },
     { label: t.mLearning, value: m.learning, color: c.warn },
     { label: t.mYoung, value: m.young, color: '#30A46C' },
     { label: t.mMature, value: m.mature, color: c.accent },
@@ -220,6 +224,7 @@ function Settings({ settings }: { settings: { newPerDay: number; desiredRetentio
   const { c, mode, setMode, lang } = useTheme();
   const profile = useProfile();
   const input = useInputStyle();
+  const toast = useToast();
   const [name, setName] = useState(profile.name);
   const commitName = () => {
     const v = name.trim();
@@ -237,6 +242,23 @@ function Settings({ settings }: { settings: { newPerDay: number; desiredRetentio
           {t.yourName}
         </T>
         <TextInput value={name} onChangeText={setName} onEndEditing={commitName} onBlur={commitName} onSubmitEditing={commitName} maxLength={40} style={input} accessibilityLabel={t.yourName} />
+      </Section>
+      <Section title={t.recoveryTitle}>
+        <T tone="muted" style={{ marginBottom: space.md }}>
+          {t.recoveryBody}
+        </T>
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+          <Button
+            label={t.copyRecovery}
+            kind="secondary"
+            icon={<KeyRound size={17} color={c.text} />}
+            onPress={async () => {
+              await Clipboard.setStringAsync(getStore().recoveryLink());
+              toast(t.copied);
+            }}
+          />
+          <Button label={t.restoreTitle} kind="ghost" onPress={() => router.push('/restore')} />
+        </View>
       </Section>
       <Section title={t.appearance}>
         <Segmented<ThemeMode>

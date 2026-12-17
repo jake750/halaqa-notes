@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { parseInvite, roomIdFor, type Invite } from '@halaqa/core';
+import { router, useLocalSearchParams } from 'expo-router';
+import { roomIdFor, type Invite } from '@halaqa/core';
 import { useProfile } from '../data/hooks';
 import { getStore } from '../data/store';
+import { inviteFromRoute, scrubLocationHash } from '../lib/invite';
 import { useT } from '../lib/i18n';
 import { Button } from '../ui/Button';
 import { GroupTile } from '../ui/GroupTile';
@@ -11,29 +12,29 @@ import { Screen } from '../ui/Screen';
 import { T } from '../ui/Text';
 import { space } from '../ui/theme';
 
-/** Opens invite links: https://…/join#k=SECRET&n=NAME (web) or halaqa://join?k=…&n=… (app). */
+/** Opens invite links: https://…/join#k=SECRET&n=NAME on the web and as an Android App Link. */
 export default function Join() {
   const t = useT();
-  const params = useLocalSearchParams<{ k?: string; n?: string }>();
+  const params = useLocalSearchParams();
   const profile = useProfile();
-  const [invite] = useState<Invite | null>(() => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash) return parseInvite(window.location.href);
-    if (params.k) return parseInvite(`?k=${params.k}&n=${encodeURIComponent(params.n ?? '')}`);
-    return null;
-  });
+  const [invite] = useState<Invite | null>(() =>
+    inviteFromRoute(params, Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : undefined),
+  );
+  const [busy, setBusy] = useState(false);
+  const needsName = !profile.name && invite !== null;
 
   useEffect(() => {
-    // Keep the secret out of browser history once it has been read.
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash) {
-      window.history.replaceState(null, '', window.location.pathname);
-    }
+    if (Platform.OS === 'web') scrubLocationHash();
   }, []);
 
-  if (!profile.name && invite) {
-    // Finish joining after onboarding: remember the invite for later.
-    void getStore().joinGroup(invite.secret, invite.name);
-    return <Redirect href="/welcome" />;
-  }
+  useEffect(() => {
+    // Not onboarded yet: ask for a name first; welcome finishes the join and opens the group.
+    if (!needsName || !invite) return;
+    getStore().pendingInvite = invite;
+    router.replace('/welcome');
+  }, [needsName, invite]);
+
+  if (needsName) return <Screen>{null}</Screen>;
   if (!invite) {
     return (
       <Screen>
@@ -62,8 +63,10 @@ export default function Join() {
         <Button
           label={t.join}
           size="lg"
+          loading={busy}
           style={{ marginTop: space.xxl }}
           onPress={async () => {
+            setBusy(true);
             const session = await getStore().joinGroup(invite.secret, invite.name);
             router.replace({ pathname: '/group/[groupId]', params: { groupId: session.id } });
           }}

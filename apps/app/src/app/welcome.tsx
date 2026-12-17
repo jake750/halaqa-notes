@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
-import { initGroup, listGroups, updateProfile } from '@halaqa/core';
+import { listGroups, updateProfile } from '@halaqa/core';
 import { addSampleContent } from '../data/sample';
 import { getStore } from '../data/store';
 import { useProfile } from '../data/hooks';
 import { setSetting } from '../data/settings';
 import { useT } from '../lib/i18n';
-import { useInputStyle } from '../features/GroupSheets';
+import { useInputStyle } from '../ui/Field';
 import { Logo } from '../ui/Logo';
 import { Button } from '../ui/Button';
 import { PressableScale } from '../ui/Pressable';
@@ -33,9 +33,18 @@ export default function Welcome() {
     const store = getStore();
     updateProfile(store.personal, { name: trimmed });
     store.profile = { ...store.profile, name: trimmed };
+    const invite = store.pendingInvite;
+    store.pendingInvite = null;
+    if (invite) {
+      // Came from an invite link: join that group and open it, no sample group needed.
+      const session = await store.joinGroup(invite.secret, invite.name);
+      store.syncMemberships();
+      router.replace('/');
+      router.push({ pathname: '/group/[groupId]', params: { groupId: session.id } });
+      return;
+    }
     if (listGroups(store.personal).length === 0) {
       const session = await store.createGroup(t.firstGroupName);
-      initGroup(session.doc, { name: t.firstGroupName, by: store.profile.id });
       addSampleContent(session.doc, store.profile.id);
     }
     store.syncMemberships();
@@ -91,6 +100,7 @@ export default function Welcome() {
               accessibilityLabel={t.yourName}
             />
             <Button label={t.getStarted} size="lg" loading={busy} disabled={!name.trim()} onPress={start} style={{ marginTop: space.lg }} />
+            <Button label={t.haveRecovery} kind="ghost" onPress={() => router.push('/restore')} style={{ marginTop: space.sm }} />
           </Animated.View>
         </View>
       </Screen>

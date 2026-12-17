@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { parseRecovery } from '@halaqa/core';
+import { getStore } from '../data/store';
+import { recoveryFromRoute, scrubLocationHash } from '../lib/invite';
+import { useT } from '../lib/i18n';
+import { Button } from '../ui/Button';
+import { useInputStyle } from '../ui/Field';
+import { Logo } from '../ui/Logo';
+import { Screen } from '../ui/Screen';
+import { T } from '../ui/Text';
+import { useToast } from '../ui/Toast';
+import { TopBar } from '../ui/TopBar';
+import { space } from '../ui/theme';
+import { useTheme } from '../ui/ThemeProvider';
+
+/** Opens a recovery link (…/restore#p=SECRET) or a pasted one: same profile, groups and reviews here. */
+export default function Restore() {
+  const t = useT();
+  const { c } = useTheme();
+  const toast = useToast();
+  const input = useInputStyle();
+  const params = useLocalSearchParams();
+  const [link, setLink] = useState(() => {
+    const secret = recoveryFromRoute(params, Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : undefined);
+    return secret ? `#p=${secret}` : '';
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (Platform.OS === 'web') scrubLocationHash();
+  }, []);
+
+  const restore = async () => {
+    const secret = parseRecovery(link);
+    if (!secret) {
+      setError(t.invalidRecovery);
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await getStore().restoreProfile(secret);
+      toast(t.profileRestored);
+      router.replace('/');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <TopBar />
+      <Screen>
+        <View style={styles.wrap}>
+          <View style={{ alignSelf: 'center', marginBottom: space.xl }}>
+            <Logo size={64} />
+          </View>
+          <T variant="title" align="center">
+            {t.restoreTitle}
+          </T>
+          <T tone="muted" align="center" style={{ marginTop: space.sm, marginBottom: space.xl }}>
+            {t.restoreBody}
+          </T>
+          <TextInput
+            value={link}
+            onChangeText={(v) => {
+              setLink(v);
+              setError('');
+            }}
+            placeholder={t.recoveryPlaceholder}
+            placeholderTextColor={c.faint}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry={link.startsWith('#p=')}
+            onSubmitEditing={restore}
+            style={[input, { textAlign: 'left' }]}
+            accessibilityLabel={t.recoveryPlaceholder}
+          />
+          {error ? (
+            <T variant="caption" tone="danger" style={{ marginTop: space.sm }}>
+              {error}
+            </T>
+          ) : null}
+          <Button label={busy ? t.restoring : t.restoreButton} size="lg" loading={busy} disabled={!link.trim() || busy} onPress={restore} style={{ marginTop: space.lg }} />
+        </View>
+      </Screen>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ wrap: { flex: 1, justifyContent: 'center', maxWidth: 420, width: '100%', alignSelf: 'center' } });
