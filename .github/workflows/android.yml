@@ -66,6 +66,10 @@ jobs:
           cp apps/app/android/app/build/outputs/apk/release/app-release.apk "Halaqa-$VERSION.apk"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "file=Halaqa-$VERSION.apk" >> "$GITHUB_OUTPUT"
+      - name: Signing certificate (goes in apps/app/public/.well-known/assetlinks.json)
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$APKSIGNER" verify --print-certs "${{ steps.apk.outputs.file }}" | grep -i "SHA-256" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.apk.outputs.file }}

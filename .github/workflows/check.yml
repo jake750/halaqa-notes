@@ -25,9 +25,51 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
-      - name: Core tests (CRDT convergence, versions, FSRS, capability links)
+      - name: Core tests (CRDT convergence, restore, versions, FSRS, capability links, backups)
         run: npx vitest run --reporter=dot
         working-directory: packages/core
+      - name: App tests (store, editor bridge, cached index, invite links, cloze drafts)
+        run: npx vitest run --reporter=dot
+        working-directory: apps/app
       - name: Sync server tests (real Durable Object in workerd)
         run: npx vitest run --reporter=dot
         working-directory: apps/sync
+
+  web:
+    # The web build itself, then two browsers editing one note through a local sync server.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - name: Export the web app (pointed at the local sync server)
+        run: npx expo export -p web
+        working-directory: apps/app
+        env:
+          EXPO_PUBLIC_SYNC_HOST: 127.0.0.1:8799
+          EXPO_PUBLIC_WEB_BASE: http://127.0.0.1:8080
+      - name: Bundle sizes (gzip)
+        run: |
+          for f in apps/app/dist/_expo/static/js/web/*.js; do
+            printf '%8s KB gz  %s\n' "$(( $(gzip -c "$f" | wc -c) / 1024 ))" "$(basename "$f")"
+          done | sort -rn | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install Playwright (Chromium)
+        run: |
+          pip install --quiet playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Two-device sync E2E
+        run: |
+          (cd apps/sync && npx wrangler dev --port 8799 --ip 127.0.0.1 > /tmp/sync.log 2>&1 &)
+          python scripts/serve_spa.py apps/app/dist 8080 > /tmp/web.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:8799/health > /dev/null && break; sleep 1; done
+          python scripts/e2e_two_tabs.py http://127.0.0.1:8080
+      - name: Sync server log
+        if: failure()
+        run: tail -n 80 /tmp/sync.log || true

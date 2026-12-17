@@ -8,7 +8,7 @@
     "packages/*"
   ],
   "scripts": {
-    "test": "npm run test -w @halaqa/core && npm run test -w @halaqa/sync",
+    "test": "npm run test -w @halaqa/core && npm run test -w @halaqa/app && npm run test -w @halaqa/sync",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "web": "npm run web -w @halaqa/app",
