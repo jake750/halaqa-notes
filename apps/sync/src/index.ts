@@ -41,7 +41,8 @@ const ROOM_ID = /^[0-9a-f]{20}$/;
  * One Durable Object per study group. It holds the merged Yjs document in memory,
  * relays updates and presence to every authenticated device, and persists the state
  * to its own SQLite storage. It hibernates between messages, so an idle group costs
- * nothing.
+ * nothing. A device's personal doc (its groups and review progress) is backed up the
+ * same way, in a room only that device's recovery secret opens.
  *
  * Auth: the socket opens without any secret in the URL; the first message must be
  * `auth:<group key>`, checked against the room id (a hash of the key). Until then the

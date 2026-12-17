@@ -19,14 +19,24 @@
   <img src="docs/two-devices.gif" width="900" alt="Two devices editing the same note live" />
 </p>
 
+## Try it in 30 seconds
+
+1. Open **[the web app](https://halaqa-notes.fourat750.workers.dev)**, type any name and open the sample note *Cell biology*.
+2. Open a second tab at **[the same address with `?profile=b`](https://halaqa-notes.fourat750.workers.dev/?profile=b)** and type another name. To Halaqa it is a second device, with its own local database and identity.
+3. In the first tab, open the group, tap **Invite** and paste the link into the second tab. You land straight in the group.
+4. Open the same note in both tabs and type. The words, the other person's caret with their name and their selection appear live.
+5. Go offline in one tab (DevTools → Network → Offline), edit both, then go back online. Both edits are kept, and the tab that was offline saves an *Offline edits* version first.
+
 ## What it does
 
 - **Write together, live.** Everyone in a study group edits the same notes at the same time and sees each other's cursors and names.
 - **Works offline.** Every edit is saved on the device first. Write on the bus with no signal; it merges with everyone else's edits when you reconnect. Nothing is ever lost or overwritten. This is a CRDT (Yjs), not "last write wins".
 - **Rich notes.** Headings, lists, checklists, quotes, code blocks with highlighting, LaTeX math (KaTeX) and images.
 - **Arabic and English in the same note.** Each paragraph takes its own direction, so mixed notes read right. The whole interface is available in English or Arabic (full RTL), in light or dark.
-- **Version history.** Versions are saved automatically while you write. View any version and restore it; restoring is itself an edit, so it never destroys work.
-- **Groups with invite links.** No accounts, no passwords. Pick a name, share a link, and your classmates are in.
+- **Version history.** Versions are saved automatically while you write. View any version and restore it. A restore only changes the paragraphs that differ, so a classmate typing elsewhere in the note keeps their words, and a *Before restore* version is saved first.
+- **Trash and backups.** Deleted notes go to a trash you can restore from, and the server keeps an hourly backup of each group (the last 72 hours) that any member can bring back.
+- **Groups with invite links.** No accounts, no passwords. Pick a name, share a link, and your classmates are in. The link opens the Android app directly when it is installed.
+- **A recovery link instead of an account.** Your groups and review progress live on your device and are backed up to the server under a secret only your recovery link knows. Open that link on a new phone or browser to get everything back.
 - **Flashcards from highlights.** Select a sentence and tap *Make card*. Halaqa drafts a fill-in-the-blank card from it.
 - **FSRS spaced repetition.** A daily review screen (keyboard shortcuts on web), a streak, retention, a 12-week heatmap and a 7-day forecast. Cards are shared with the group; each person keeps their own schedule.
 
@@ -44,9 +54,10 @@ flowchart LR
   W["Web app<br/>(Expo web + IndexedDB)"] <-- "Yjs updates over WebSocket" --> S
 ```
 
-- **Local-first data:** one Yjs document per study group (notes, members, cards, versions) and one private document per device (your groups, review schedule, settings). Storage is IndexedDB on web and SQLite on Android.
+- **Local-first data:** one Yjs document per study group (notes, members, cards, versions) and one private document per device (your groups, review schedule, settings). Storage is IndexedDB on web and SQLite on Android. The device document is backed up to its own server room, reachable only with the device's recovery link.
 - **Sync server:** a Cloudflare Worker that routes each group to its own Durable Object (y-partyserver), which relays updates live and keeps a copy in SQLite. It runs on the free tier and hibernates when idle.
-- **Capability links:** the room id is a SHA-256 hash of the invite secret, and the server checks the hash before accepting a socket. Secrets are never stored on the server.
+- **Capability links:** the room id is a SHA-256 hash of the invite secret. A socket opens with no secret in the URL and must send the key as its first message; until the hash matches, the server sends it nothing and holds its messages. Secrets are never stored on the server.
+- **Server limits:** browser origins are allowlisted, connections are rate-limited per IP, and each group has caps on frame size (2 MB), document size (24 MB), devices (64) and message rate. Saves are incremental (only the new update is written), with a compaction every 200 updates.
 - **One editor everywhere:** Tiptap runs in an Expo DOM component, which is a WebView on Android and inline on web, and syncs with the native Yjs document over a small bridge.
 
 The full reasoning, the trade-offs and the diagram are in **[DECISIONS.md](DECISIONS.md)**.
@@ -54,16 +65,20 @@ The full reasoning, the trade-offs and the diagram are in **[DECISIONS.md](DECIS
 ## Tests that prove the hard parts
 
 ```bash
-npm test          # core (26 tests) + sync server (5 tests, real Durable Object in workerd)
+npm test          # core (38) + app (18) + sync server (8, real Durable Object in workerd)
 npm run typecheck # TypeScript strict across all packages
 npm run lint      # ESLint, zero warnings
+python scripts/e2e_two_tabs.py http://127.0.0.1:8080   # two browsers, one note, a real sync server
 ```
 
 - **Convergence:** two and three clients edit the same paragraph offline and exchange updates in random order. A 40-seed fuzz test checks they always end identical. Arabic plus English text is covered.
 - **FSRS:** first intervals, the lapse and relearning flow, the desired-retention effect, the daily queue rules, and the stats.
-- **Sync server:** live relay, an offline phone reconnecting and merging, a late joiner rebuilding an old version, and rejection without a valid key.
+- **Restore:** restoring an old version while a classmate types in another paragraph keeps their words (block diff, not a wipe and rewrite).
+- **Sync server:** live relay, an offline phone reconnecting and merging, a late joiner rebuilding an old version, a wrong or missing key getting zero bytes, the server's acknowledgement of what it holds, oversized frames refused, and a wiped group brought back from a server backup.
+- **App layer:** the cached group index wakes only the views that changed, the editor bridge forwards only the open note without gaps, offline edits are flagged until the server acknowledges them, invite and recovery links parse on web and Android, and cloze cards blank the occurrence you selected.
+- **End to end:** two browser profiles join through an invite link, type in the same note both ways, see each other's caret and selection, and wait for the server to acknowledge everything.
 
-CI runs all of this on every push, and builds the Android APK on GitHub Actions.
+CI runs all of this on every push (including the web export and the two-browser test against a local sync server), and builds the Android APK on GitHub Actions.
 
 ## Run it locally
 
@@ -80,6 +95,20 @@ To try two devices on one computer, open a second tab at `http://localhost:8081/
 Android: install the APK from the [latest release](../../releases/latest), or build it yourself with `npx expo run:android` in `apps/app`.
 
 Point the app at your own sync server with `EXPO_PUBLIC_SYNC_HOST=your-worker.workers.dev`, and deploy the server with `npx wrangler deploy` in `apps/sync`.
+
+## Known limitations
+
+Honest list of what Halaqa does not do yet, and what it costs.
+
+- **Anyone with an invite link can join a group**, like "anyone with the link" in Google Docs. There is no per-member removal yet; the fix is to rotate the group key (new room, copy the doc).
+- **The recovery link is the account.** Whoever holds it can restore your groups and progress, so keep it private. Lose the device without it and your review progress is gone (the group notes stay safe with the group).
+- **No end-to-end encryption.** The server never stores invite secrets, but the Durable Object holds each group's document in plain form so it can merge and back it up.
+- **A restore works paragraph by paragraph.** Words typed into a paragraph that did not exist in the restored version are removed with it. They are not lost: the *Before restore* and *Offline edits* versions keep them.
+- **Images are stored inside the note** (resized to 1200 px). That keeps them offline and free, but a group with hundreds of photos grows heavy. Uploading to object storage is future work.
+- **Opening a note sends the whole group document to the editor once.** After that only that note's changes cross the bridge.
+- **Server backups are hourly and kept for 72 hours.** A group past 24 MB becomes read-only on the server.
+- **Android syncs only while the app is open.** There is no background sync.
+- **Android App Links are verified against the CI signing key.** The APK is signed with the public debug key until release-signing secrets are added; then its fingerprint (printed by the Android workflow) goes into `assetlinks.json`.
 
 ## Project layout
 
