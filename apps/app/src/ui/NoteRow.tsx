@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { Layers } from 'lucide-react-native';
+import { Layers } from './icons';
 import type { NoteSummary } from '../data/hooks';
 import type { PresenceEntry } from '../data/store';
 import { useT } from '../lib/i18n';

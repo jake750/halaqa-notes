@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Layers, Play } from 'lucide-react-native';
+import { Layers, Play } from '../../ui/icons';
 import { useQueue, useReviewData } from '../../data/hooks';
 import { useT } from '../../lib/i18n';
 import { Button } from '../../ui/Button';
@@ -35,7 +35,7 @@ export default function ReviewTab() {
           {queue.length ? t.dueToday(queue.length) : t.reviewEmpty}
         </T>
         <View style={styles.breakdown}>
-          <Stat label={t.newCard} value={fresh} color="#3E63DD" />
+          <Stat label={t.newCard} value={fresh} color={c.info} />
           <Stat label={t.mLearning} value={learning} color={c.warn} />
           <Stat label={t.reviewTitle} value={due} color={c.accent} />
         </View>

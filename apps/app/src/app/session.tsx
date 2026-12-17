@@ -4,9 +4,9 @@ import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Animated, { FadeIn, ZoomIn, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, interpolate } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check, X } from 'lucide-react-native';
-import { createScheduler, formatInterval, getNote, recordReview, type Grade, type QueueItem } from '@halaqa/core';
-import { useQueue, useReviewData } from '../data/hooks';
+import { Check, X } from '../ui/icons';
+import { createScheduler, formatInterval, recordReview, type Grade, type QueueItem, type ReviewLogEntry, type ReviewState } from '@halaqa/core';
+import { useNote, useQueue, useReviewData } from '../data/hooks';
 import { getStore } from '../data/store';
 import { useT } from '../lib/i18n';
 import { Button } from '../ui/Button';
@@ -19,7 +19,7 @@ const RELEARN_WINDOW = 20 * 60_000;
 
 export default function Session() {
   const t = useT();
-  const { c } = useTheme();
+  const { c, rtl } = useTheme();
   const insets = useSafeAreaInsets();
   const { queue: initial } = useQueue();
   const { settings } = useReviewData();
@@ -36,6 +36,8 @@ export default function Session() {
   const [index, setIndex] = useState(0);
   const [shown, setShown] = useState(false);
   const [done, setDone] = useState(0);
+  /** Cards finished for this session (not coming back for relearning). */
+  const [graduated, setGraduated] = useState<ReadonlySet<string>>(() => new Set());
   const flip = useSharedValue(0);
   const enter = useSharedValue(1);
 
@@ -43,46 +45,48 @@ export default function Session() {
   const total = queue.length;
   const finished = !item;
 
-  // Intervals for the four buttons, computed when the answer is revealed.
-  const [preview, setPreview] = useState<Record<Grade, number> | null>(null);
+  // What each button does, computed once when the answer is revealed. The labels show these
+  // intervals and grading records the same outcome, so fuzz can't make them disagree.
+  const [outcomes, setOutcomes] = useState<{ at: number; byGrade: Record<Grade, { state: ReviewState; log: ReviewLogEntry }> } | null>(null);
 
-  const noteTitle = useMemo(() => {
-    if (!item) return '';
-    const s = getStore().session(item.groupId);
-    return (s && getNote(s.doc, item.card.noteId)?.title) || '';
-  }, [item]);
+  const note = useNote(item?.groupId, item?.card.noteId);
+  const noteTitle = note?.title ?? '';
 
   const show = useCallback(() => {
     if (shown || !item) return;
     const now = Date.now();
-    const p = scheduler.preview(item.state ?? scheduler.newState(now), now);
-    setPreview({ 1: p[1] - now, 2: p[2] - now, 3: p[3] - now, 4: p[4] - now });
+    setOutcomes({ at: now, byGrade: scheduler.outcomes(item.state ?? scheduler.newState(now), now, item.key) });
     setShown(true);
     flip.set(withSpring(1, springs.soft));
   }, [shown, item, flip, scheduler]);
 
   const grade = useCallback(
     (g: Grade) => {
-      if (!item || !shown) return;
+      if (!item || !shown || !outcomes) return;
       const now = Date.now();
-      const { state, log } = scheduler.grade(item.state ?? scheduler.newState(now), g, now, item.key);
-      recordReview(getStore().personal, item.key, state, log);
+      const { state, log } = outcomes.byGrade[g];
+      recordReview(getStore().personal, item.key, state, { ...log, at: now });
       if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
-      if (state.dueAt - now < RELEARN_WINDOW) setQueue((q) => [...q, { ...item, state }]);
+      if (state.dueAt - outcomes.at < RELEARN_WINDOW) setQueue((q) => [...q, { ...item, state }]);
+      else setGraduated((prev) => new Set(prev).add(item.key));
       setDone((n) => n + 1);
       setShown(false);
-      setPreview(null);
+      setOutcomes(null);
       flip.set(0);
       enter.set(withSequence(withTiming(0, { duration: 1 }), withSpring(1, springs.bounce)));
       setIndex((i) => i + 1);
     },
-    [item, shown, scheduler, flip, enter],
+    [item, shown, outcomes, flip, enter],
   );
 
   // Keyboard on the web: Space shows the answer, 1-4 grade it, Esc leaves.
+  // Shortcuts with modifiers (Ctrl+1 switches tabs) and typing in fields are left alone.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const h = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (e.key === 'Escape') router.back();
       else if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
@@ -106,7 +110,15 @@ export default function Session() {
     transform: [{ translateY: (1 - enter.value) * 30 }, { scale: 0.94 + 0.06 * enter.value }],
   }));
 
-  const progress = total === 0 ? 1 : Math.min(1, index / total);
+  // Progress counts cards, not reviews: a card sent back for relearning isn't done yet,
+  // so the bar only ever moves forward.
+  const cardCount = useMemo(() => new Set(queue.map((q) => q.key)).size, [queue]);
+  const progress = finished || cardCount === 0 ? 1 : Math.min(1, graduated.size / cardCount);
+  const bar = useSharedValue(progress);
+  useEffect(() => {
+    bar.set(withSpring(progress, springs.soft));
+  }, [bar, progress]);
+  const barStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: bar.value }] }));
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.lg }]}>
@@ -115,7 +127,7 @@ export default function Session() {
           <X size={20} color={c.text} />
         </PressableScale>
         <View style={[styles.track, { backgroundColor: c.sunken }]}>
-          <View style={[styles.fill, { backgroundColor: c.accent, width: `${progress * 100}%` }]} />
+          <Animated.View style={[styles.fill, { backgroundColor: c.accent, transformOrigin: rtl ? 'right' : 'left' }, barStyle]} />
         </View>
         <T variant="caption" tone="muted" style={{ minWidth: 48, textAlign: 'right' }}>
           {finished ? '' : t.left(total - index)}
@@ -173,10 +185,16 @@ export default function Session() {
           </Animated.View>
 
           <View style={styles.actions}>
-            {shown && preview ? (
+            {shown && outcomes ? (
               <Animated.View entering={FadeIn.duration(160)} style={styles.grades}>
                 {([1, 2, 3, 4] as Grade[]).map((g) => (
-                  <GradeButton key={g} grade={g} label={[t.again, t.hard, t.good, t.easy][g - 1]!} interval={formatInterval(preview[g])} onPress={() => grade(g)} />
+                  <GradeButton
+                    key={g}
+                    grade={g}
+                    label={[t.again, t.hard, t.good, t.easy][g - 1]!}
+                    interval={formatInterval(outcomes.byGrade[g].state.dueAt - outcomes.at)}
+                    onPress={() => grade(g)}
+                  />
                 ))}
               </Animated.View>
             ) : (
@@ -210,7 +228,7 @@ function Meta({ noteTitle, isNew }: { noteTitle: string; isNew: boolean }) {
 
 function GradeButton({ grade, label, interval, onPress }: { grade: Grade; label: string; interval: string; onPress: () => void }) {
   const { c } = useTheme();
-  const tone = grade === 1 ? c.danger : grade === 2 ? c.warn : grade === 3 ? c.accent : '#3E63DD';
+  const tone = grade === 1 ? c.danger : grade === 2 ? c.warn : grade === 3 ? c.accent : c.info;
   return (
     <PressableScale accessibilityLabel={`${label}, ${interval}`} onPress={onPress} style={[styles.grade, { backgroundColor: c.surface, borderColor: c.border }]}>
       <T variant="caption" weight={600} style={{ color: tone }}>
@@ -228,7 +246,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   close: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 3 },
+  fill: { height: '100%', width: '100%', borderRadius: 3 },
   cardArea: { flex: 1, marginVertical: space.xl, maxHeight: 520 },
   face: {
     position: 'absolute',

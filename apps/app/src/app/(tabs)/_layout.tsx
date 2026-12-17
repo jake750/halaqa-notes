@@ -4,7 +4,7 @@ import { Redirect } from 'expo-router';
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BookOpenText, Layers, UserRound } from 'lucide-react-native';
+import { BookOpenText, Layers, UserRound } from '../../ui/icons';
 import { useProfile, useQueue } from '../../data/hooks';
 import { useT } from '../../lib/i18n';
 import { PressableScale } from '../../ui/Pressable';

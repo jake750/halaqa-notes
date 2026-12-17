@@ -1,4 +1,5 @@
 import { Text as RNText, type TextProps, type TextStyle } from 'react-native';
+import { textDirection } from '../lib/format';
 import { font, type } from './theme';
 import { useTheme } from './ThemeProvider';
 
@@ -14,10 +15,13 @@ export interface TProps extends TextProps {
 
 /**
  * Text aligns to the interface direction (not to its own first letter), so a Latin name
- * or a number in the Arabic UI still sits on the right; each run keeps its own direction.
+ * or a number in the Arabic UI still sits on the right. Its *bidi* direction follows its
+ * own first letter, so a truncated Arabic title in the English UI keeps its beginning
+ * and puts the ellipsis at its end (and the other way round).
  */
 export function T({ variant = 'body', tone = 'text', weight, align, style, ...rest }: TProps) {
   const { c, lang } = useTheme();
+  const own = typeof rest.children === 'string' ? textDirection(rest.children) : null;
   const v = type[variant];
   const color = {
     text: c.text,
@@ -33,7 +37,7 @@ export function T({ variant = 'body', tone = 'text', weight, align, style, ...re
       {...rest}
       style={[
         font(weight ?? v.weight, lang === 'ar'),
-        { fontSize: v.size, lineHeight: v.line, letterSpacing: lang === 'ar' ? 0 : v.tracking, color, textAlign: align ?? (lang === 'ar' ? 'right' : 'left'), writingDirection: 'auto' },
+        { fontSize: v.size, lineHeight: v.line, letterSpacing: lang === 'ar' ? 0 : v.tracking, color, textAlign: align ?? (lang === 'ar' ? 'right' : 'left'), writingDirection: own ?? 'auto' },
         style,
       ]}
     />

@@ -18,3 +18,13 @@ export function dateTime(t: number, lang: Lang): string {
 export function percent(x: number, lang: Lang): string {
   return new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 }).format(x);
 }
+
+const RTL_CHAR = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+const STRONG_CHAR = /[A-Za-zÀ-ɏͰ-ϿЀ-ӿ֐-ࣿיִ-﷿ﹰ-﻿]/;
+
+/** Direction of a string from its first strong letter (like dir="auto"), or null if it has none. */
+export function textDirection(text: string): 'rtl' | 'ltr' | null {
+  const m = STRONG_CHAR.exec(text);
+  if (!m) return null;
+  return RTL_CHAR.test(m[0]) ? 'rtl' : 'ltr';
+}

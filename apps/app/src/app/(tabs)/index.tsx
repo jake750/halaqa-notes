@@ -2,10 +2,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { ArrowRight, Link2, Plus } from 'lucide-react-native';
-import { listCards, listMembers, listNotes } from '@halaqa/core';
-import { useGroupRefs, useNoteSummaries, useProfile, useQueue, useYSelector , usePresence } from '../../data/hooks';
-import { getStore } from '../../data/store';
+import { ArrowRight, Link2, Plus } from '../../ui/icons';
+import { useCards, useGroupInfo, useGroupRefs, useMembers, useNoteSummaries, useNotes, usePresence, useProfile, useQueue } from '../../data/hooks';
 import { useT } from '../../lib/i18n';
 import { NewGroupSheet, JoinGroupSheet } from '../../features/GroupSheets';
 import { AvatarStack } from '../../ui/Avatar';
@@ -126,14 +124,10 @@ function IconButton({ label, icon, onPress }: { label: string; icon: React.React
 function GroupCard({ group }: { group: GroupRef }) {
   const t = useT();
   const { c } = useTheme();
-  const session = getStore().session(group.id);
-  const info = useYSelector(session?.doc, (d) => ({
-    name: String(d.getMap('meta').get('name') ?? ''),
-    emoji: String(d.getMap('meta').get('emoji') ?? ''),
-    notes: listNotes(d).length,
-    cards: listCards(d).length,
-    members: listMembers(d).length,
-  }));
+  const info = useGroupInfo(group.id);
+  const notes = useNotes(group.id).length;
+  const cards = useCards(group.id).length;
+  const members = useMembers(group.id).length;
   const here = usePresence(group.id);
   const name = info?.name || group.name;
   return (
@@ -149,7 +143,7 @@ function GroupCard({ group }: { group: GroupRef }) {
           {name}
         </T>
         <T variant="caption" tone="muted" numberOfLines={1}>
-          {info ? `${t.notesCount(info.notes)} · ${t.cardsCount(info.cards)} · ${t.members(Math.max(1, info.members))}` : t.joining}
+          {info ? `${t.notesCount(notes)} · ${t.cardsCount(cards)} · ${t.members(Math.max(1, members))}` : t.joining}
         </T>
       </View>
       {here.length > 0 ? <AvatarStack people={here.map((h) => h.user)} size={24} max={3} /> : null}

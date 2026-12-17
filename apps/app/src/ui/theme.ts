@@ -17,6 +17,8 @@ export interface Palette {
   dangerSoft: string;
   warn: string;
   warnSoft: string;
+  /** Blue for "new" cards and the Easy grade. */
+  info: string;
   overlay: string;
 }
 
@@ -39,6 +41,7 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     dangerSoft: '#F7E1DD',
     warn: '#9A6A12',
     warnSoft: '#F6EAD0',
+    info: '#3E63DD',
     overlay: 'rgba(20, 18, 14, 0.32)',
   },
   dark: {
@@ -58,6 +61,7 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     dangerSoft: '#3A1F1A',
     warn: '#E7B75B',
     warnSoft: '#3A2F17',
+    info: '#8DA4EF',
     overlay: 'rgba(0, 0, 0, 0.5)',
   },
 };

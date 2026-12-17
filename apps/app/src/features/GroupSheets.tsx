@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { TextInput } from 'react-native';
 import { router } from 'expo-router';
 import { parseInvite } from '@halaqa/core';
 import { getStore } from '../data/store';
@@ -7,17 +7,9 @@ import { useT } from '../lib/i18n';
 import { Button } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 import { T } from '../ui/Text';
-import { font, radius, space } from '../ui/theme';
+import { useInputStyle } from '../ui/Field';
+import { space } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-
-export function useInputStyle() {
-  const { c, lang } = useTheme();
-  return [
-    styles.input,
-    font(400, lang === 'ar'),
-    { backgroundColor: c.surface, borderColor: c.border, color: c.text, textAlign: lang === 'ar' ? ('right' as const) : ('left' as const) },
-  ];
-}
 
 export function NewGroupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
@@ -36,7 +28,7 @@ export function NewGroupSheet({ open, onClose }: { open: boolean; onClose: () =>
   };
   return (
     <Sheet open={open} onClose={onClose} title={t.newGroup}>
-      <T variant="caption" tone="muted" style={styles.label}>
+      <T variant="caption" tone="muted" style={{ marginBottom: space.sm }}>
         {t.groupName}
       </T>
       <TextInput
@@ -104,10 +96,3 @@ export function JoinGroupSheet({ open, onClose }: { open: boolean; onClose: () =
   );
 }
 
-const styles = StyleSheet.create({
-  label: { marginBottom: space.sm },
-  input: { height: 50, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, fontSize: 16 },
-});
-
-export const sheetStyles = styles;
-export { View };
