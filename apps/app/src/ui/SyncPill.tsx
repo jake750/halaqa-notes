@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
-import { Cloud, CloudOff, HardDrive } from 'lucide-react-native';
+import { Cloud, CloudOff, HardDrive } from './icons';
 import { useSync } from '../data/hooks';
 import { getStore } from '../data/store';
 import { useT } from '../lib/i18n';
@@ -34,22 +34,24 @@ export function SyncPill({ groupId, compact }: { groupId?: string; compact?: boo
 
   const label = sync.state === 'synced' ? t.syncSynced : sync.state === 'connecting' ? t.syncConnecting : t.syncOffline;
   const dotColor = sync.state === 'synced' ? c.accent : sync.state === 'connecting' ? c.faint : c.warn;
-  const Icon = sync.state === 'offline' ? (sync.pending > 0 ? HardDrive : CloudOff) : Cloud;
+  const Icon = sync.state === 'offline' ? (sync.unsynced ? HardDrive : CloudOff) : Cloud;
+  // Honest detail: "unsynced" clears only when the server's state vector covers this device's edits.
+  const detail = sync.full ? t.syncFull : sync.unsynced ? t.syncUnsynced : sync.state === 'synced' ? t.syncAllOnServer : '';
 
   return (
     <>
       <PressableScale
         onPress={() => setOpen(true)}
-        accessibilityLabel={`${label}. ${sync.pending > 0 ? t.syncPending(sync.pending) : ''}`}
+        accessibilityLabel={`${label}. ${detail}`}
         hitSlop={8}
         style={[styles.pill, { backgroundColor: c.surface, borderColor: c.border }]}
       >
         <Animated.View style={[styles.dot, { backgroundColor: dotColor }, dotStyle]} />
+        {sync.unsynced && sync.state !== 'connecting' ? <View style={[styles.unsynced, { borderColor: c.warn }]} /> : null}
         {!compact ? (
           <Animated.View key={label} entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
             <T variant="caption" tone="muted">
               {label}
-              {sync.state !== 'synced' && sync.pending > 0 ? ` · ${sync.pending}` : ''}
             </T>
           </Animated.View>
         ) : null}
@@ -64,9 +66,9 @@ export function SyncPill({ groupId, compact }: { groupId?: string; compact?: boo
             <T tone="muted" style={{ marginTop: 2 }}>
               {sync.state === 'synced' ? t.syncSyncedLong : sync.state === 'connecting' ? t.syncConnectingLong : t.syncOfflineLong}
             </T>
-            {sync.pending > 0 && sync.state !== 'synced' ? (
-              <T variant="caption" tone="warn" style={{ marginTop: space.sm }}>
-                {t.syncPending(sync.pending)}
+            {detail ? (
+              <T variant="caption" tone={sync.unsynced || sync.full ? 'warn' : 'faint'} style={{ marginTop: space.sm }}>
+                {detail}
               </T>
             ) : null}
           </View>
@@ -88,6 +90,7 @@ export function SyncPill({ groupId, compact }: { groupId?: string; compact?: boo
 }
 
 const styles = StyleSheet.create({
+  unsynced: { width: 7, height: 7, borderRadius: 4, borderWidth: 1.5, marginStart: -3 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
