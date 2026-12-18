@@ -49,6 +49,9 @@ jobs:
         working-directory: apps/app/android
         run: |
           echo "$KEYSTORE" | base64 -d > app/release.keystore
+          # Expo writes gradle.properties without a final newline; without this, the first
+          # line below would be glued to the last property.
+          echo >> gradle.properties
           cat >> gradle.properties <<PROPS
           HALAQA_STORE_FILE=release.keystore
           HALAQA_STORE_PASSWORD=$STORE_PASSWORD
