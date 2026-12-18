@@ -108,7 +108,19 @@ Honest list of what Halaqa does not do yet, and what it costs.
 - **Opening a note sends the whole group document to the editor once.** After that only that note's changes cross the bridge.
 - **Server backups are hourly and kept for 72 hours.** A group past 24 MB becomes read-only on the server.
 - **Android syncs only while the app is open.** There is no background sync.
-- **Android App Links are verified against the CI signing key.** The APK is signed with the public debug key until release-signing secrets are added; then its fingerprint (printed by the Android workflow) goes into `assetlinks.json`.
+- **Android App Links are verified against the CI signing key.** The APK is signed with the public debug key until release-signing secrets are added (see [Release signing](#release-signing)); then its fingerprint goes into `assetlinks.json`.
+
+## Release signing
+
+CI signs the APK with the public debug key until the repository has a release key. To create the key and upload it, run this once in PowerShell, from any folder (needs a JDK and a signed-in `gh`):
+
+```powershell
+& "C:\path\to\halaqa-notes\scripts\setup-signing.ps1"
+```
+
+It asks for a new password twice (hidden), creates `~/.android/halaqa-release.keystore`, uploads `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` and `ANDROID_KEYSTORE_BASE64`, checks that GitHub lists all three, and prints the certificate's SHA-256 for `assetlinks.json`. If the upload fails, run it again: it never replaces an existing key. The password is not saved anywhere, so back it up together with the keystore file.
+
+The next push that touches the app is then signed with the new key. Add its fingerprint to `apps/app/public/.well-known/assetlinks.json` first, and bump the version so the new APK doesn't replace the one in an existing release.
 
 ## Project layout
 
