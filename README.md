@@ -94,6 +94,12 @@ To try two devices on one computer, open a second tab at `http://localhost:8081/
 
 Android: install the APK from the [latest release](../../releases/latest), or build it yourself with `npx expo run:android` in `apps/app`.
 
+**Updating from 1.1.0 or older:** 1.1.1 is the first APK signed with Halaqa's own key, so Android refuses to install it over an older copy. Once only, with the phone online:
+
+1. In the old app, open **You** and tap **Copy recovery link**. Save the link somewhere outside the app. (1.0.0 has no recovery link: install 1.1.0 over it first.)
+2. Uninstall the old app and install the new APK.
+3. Open the recovery link to get your groups and review progress back.
+
 Point the app at your own sync server with `EXPO_PUBLIC_SYNC_HOST=your-worker.workers.dev`, and deploy the server with `npx wrangler deploy` in `apps/sync`.
 
 ## Known limitations
@@ -108,19 +114,25 @@ Honest list of what Halaqa does not do yet, and what it costs.
 - **Opening a note sends the whole group document to the editor once.** After that only that note's changes cross the bridge.
 - **Server backups are hourly and kept for 72 hours.** A group past 24 MB becomes read-only on the server.
 - **Android syncs only while the app is open.** There is no background sync.
-- **Android App Links are verified against the CI signing key.** The APK is signed with the public debug key until release-signing secrets are added (see [Release signing](#release-signing)); then its fingerprint goes into `assetlinks.json`.
+- **`assetlinks.json` still trusts the public debug key** next to the release key, so links keep opening in 1.1.0. That entry should go once nobody uses 1.1.0.
 
 ## Release signing
 
-CI signs the APK with the public debug key until the repository has a release key. To create the key and upload it, run this once in PowerShell, from any folder (needs a JDK and a signed-in `gh`):
+Since 1.1.1, CI signs the APK with Halaqa's release key (`CN=Halaqa, O=Fourat`), read from the repository secrets. Certificate SHA-256, also listed in [`assetlinks.json`](apps/app/public/.well-known/assetlinks.json):
+
+```
+1F:8C:4D:FC:47:89:BC:06:E0:AD:C6:7F:C9:EC:D1:4D:69:85:1E:B4:AD:53:17:05:7C:EA:01:AD:AA:00:4E:6E
+```
+
+To check a downloaded APK: `apksigner verify --print-certs Halaqa-<version>.apk`.
+
+The key lives in `~/.android/halaqa-release.keystore`. Every update must be signed with it, so keep a backup of the file and its password. To upload the key to the secrets again (for example after changing its password), run this in PowerShell, from any folder:
 
 ```powershell
 & "C:\path\to\halaqa-notes\scripts\setup-signing.ps1"
 ```
 
-It asks for a new password twice (hidden), creates `~/.android/halaqa-release.keystore`, uploads `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` and `ANDROID_KEYSTORE_BASE64`, checks that GitHub lists all three, and prints the certificate's SHA-256 for `assetlinks.json`. If the upload fails, run it again: it never replaces an existing key. The password is not saved anywhere, so back it up together with the keystore file.
-
-The next push that touches the app is then signed with the new key. Add its fingerprint to `apps/app/public/.well-known/assetlinks.json` first, and bump the version so the new APK doesn't replace the one in an existing release.
+It never replaces an existing key. In a fork without a key, it creates one first; point `$repo` at your fork and put your fingerprint in `assetlinks.json`. Without the secrets, CI falls back to the public debug key.
 
 ## Project layout
 
