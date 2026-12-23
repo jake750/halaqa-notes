@@ -75,10 +75,14 @@ function savePage(res) {
 async function page(event) {
   const saved = async () => (await caches.open(CACHE)).match(PAGE);
   // Ask the server even when the browser holds a copy: that copy may be the previous release.
+  let kept;
   const fresh = fetch(event.request, { cache: 'no-cache' }).then((res) => {
-    if (isPage(res)) event.waitUntil(savePage(new Response(res.clone().body, { headers: { 'content-type': 'text/html; charset=utf-8' } })).catch(() => {}));
+    if (isPage(res)) kept = savePage(new Response(res.clone().body, { headers: { 'content-type': 'text/html; charset=utf-8' } }));
     return res;
   });
+  // Said now, not when the answer comes: by then the saved page may be on screen and the browser
+  // free to stop this worker in the middle of saving the new release.
+  event.waitUntil(fresh.then(() => kept).catch(() => {}));
   const late = new Promise((resolve) => setTimeout(resolve, PATIENCE_MS)).then(saved);
   try {
     // A server error is no better than no server when there is a copy that works.

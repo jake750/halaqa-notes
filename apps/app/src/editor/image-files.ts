@@ -70,6 +70,8 @@ export function imageFiles(onFailed: () => void): Extension {
               return true;
             },
             handleDrop(view, event) {
+              // Chrome attaches a file to a picture dragged from the note itself. That one is being moved, not added.
+              if (view.dragging) return false;
               const dropped = [...(event.dataTransfer?.files ?? [])];
               if (dropped.length === 0) return false;
               event.preventDefault();

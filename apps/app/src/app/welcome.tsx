@@ -36,10 +36,11 @@ export default function Welcome() {
     updateProfile(store.personal, { name: trimmed });
     store.profile = { ...store.profile, name: trimmed };
     const invite = store.pendingInvite;
-    store.pendingInvite = null;
     if (invite) {
       // Came from an invite link: join that group and open it, no sample group needed.
       const session = await store.joinGroup(invite.secret, invite.name);
+      // Only now: a second try after a failure must still know the group.
+      store.pendingInvite = null;
       store.syncMemberships();
       router.replace('/');
       router.push({ pathname: '/group/[groupId]', params: { groupId: session.id } });

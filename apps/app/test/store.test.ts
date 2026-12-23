@@ -236,6 +236,30 @@ describe('the store as a whole', () => {
     expect(store.sessionList).toHaveLength(0);
   });
 
+  it('joining again right after leaving keeps what is written from then on', async () => {
+    const store = new AppStore();
+    await store.ready;
+    const first = await store.createGroup('Biology');
+    first.connect();
+    online(first);
+    createNote(first.doc, { by: 'me' });
+    const leaving = store.leaveGroup(first.id);
+    // Still waiting for the server to confirm the last edit when the invite is opened again.
+    const joining = store.joinGroup(first.ref.secret, 'Biology');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(disk.cleared).toEqual([]);
+    first.provider!.emit('custom-message', [`sv:${toBase64(Y.encodeStateVector(first.doc))}`]);
+    await leaving;
+    const second = await joining;
+    sessions.push(second);
+    const id = createNote(second.doc, { by: 'me', title: 'After' });
+    expect(disk.cleared).toEqual([`group:${first.id}`]);
+    const stored = new Y.Doc();
+    Y.applyUpdate(stored, disk.docs.get(`group:${first.id}`)!);
+    expect([...stored.getMap('notes').keys()]).toEqual([id]);
+    expect(store.sessionList).toEqual([second]);
+  });
+
   it('closes a group left on another device, but keeps the local copy while it holds unsynced edits', async () => {
     const store = new AppStore();
     await store.ready;

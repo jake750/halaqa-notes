@@ -443,6 +443,8 @@ export class AppStore {
   sessionList: readonly GroupSession[] = [];
   private listeners = new Set<Listener>();
   private opening = new Map<string, Promise<GroupSession>>();
+  /** Groups being closed: their local copy may be about to be deleted, so opening one again waits. */
+  private retiring = new Map<string, Promise<void>>();
   /** Groups in the personal doc last time we looked: one that disappears was left on another device. */
   private remembered = new Set<string>();
   private personalProvider: YProvider | null = null;
@@ -589,6 +591,8 @@ export class AppStore {
   }
 
   private async openNow(ref: GroupRef): Promise<GroupSession> {
+    const closing = this.retiring.get(ref.id);
+    if (closing) await closing.catch(() => {});
     const session = new GroupSession(ref, this);
     this.sessions.set(ref.id, session);
     session.setPresence({ noteId: null });
@@ -642,6 +646,16 @@ export class AppStore {
     if (!session) return;
     this.sessions.delete(groupId);
     this.setSessions();
+    const closing = this.shut(session, wipe);
+    this.retiring.set(groupId, closing);
+    try {
+      await closing;
+    } finally {
+      this.retiring.delete(groupId);
+    }
+  }
+
+  private async shut(session: GroupSession, wipe: boolean): Promise<void> {
     // Off the member list first, and give the server a moment to hear it along with the last edits.
     removeMember(session.doc, this.profile.id);
     const safe = await session.flushed(LEAVE_WAIT_MS);

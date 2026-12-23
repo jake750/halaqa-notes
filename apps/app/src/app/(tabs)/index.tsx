@@ -140,7 +140,7 @@ function GroupCard({ group }: { group: GroupRef }) {
   const members = useMembers(group.id).length;
   const here = usePresence(group.id);
   const name = info?.name || group.name;
-  const detail = info?.loaded ? `${t.notesCount(notes)} · ${t.cardsCount(cards)} · ${t.members(Math.max(1, members))}` : t.joining;
+  const detail = info?.loaded ? `${t.notesCount(notes)} · ${t.cardsCount(cards)} · ${t.members(Math.max(1, members))}` : info ? t.joining : t.groupOpening;
   return (
     <PressableScale
       scaleTo={0.98}

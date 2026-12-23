@@ -7,7 +7,7 @@ import { setNoteTrashed } from '@halaqa/core';
 import type { EditorPalette, SelectionInfo } from '@halaqa/core';
 import type { NoteEditorRef } from '../../../editor/NoteEditor';
 import { NoteEditorView } from '../../../editor/LazyNoteEditor';
-import { useCards, useGroupInfo, useNote, usePresence, useProfile, useSession } from '../../../data/hooks';
+import { useCards, useGroupInfo, useGroupRefs, useNote, usePresence, useProfile, useSession } from '../../../data/hooks';
 import { EditorBoundary } from '../../../features/EditorBoundary';
 import { useEditorBridge } from '../../../features/useEditorBridge';
 import { pickImageAsDataUrl } from '../../../features/pickImage';
@@ -39,6 +39,7 @@ export default function NoteScreen() {
   const toast = useToast();
   const session = useSession(groupId);
   const info = useGroupInfo(groupId);
+  const listed = useGroupRefs().some((g) => g.id === groupId);
   const note = useNote(groupId, noteId);
   usePageTitle(note ? note.title || t.untitled : undefined);
   const profile = useProfile();
@@ -89,7 +90,7 @@ export default function NoteScreen() {
 
   if (!session || !noteId) {
     return (
-      <Problem title={t.groupGone} body={t.groupGoneSub}>
+      <Problem title={listed ? t.groupOpening : t.groupGone} body={listed ? t.groupOpeningSub : t.groupGoneSub}>
         <Button label={t.goHome} onPress={() => router.dismissTo('/')} />
       </Problem>
     );
