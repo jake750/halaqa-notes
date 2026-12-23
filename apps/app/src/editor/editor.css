@@ -181,8 +181,8 @@ body {
   margin: 0.8em 0;
   border: 1px solid var(--border);
 }
-/* A picture that can't be shown still says what it was. */
-.hq-content img:not([src]) {
+/* A picture that can't be shown still says what it was. The editor's own invisible image beside a caret stays invisible. */
+.hq-content img:not([src], .ProseMirror-separator) {
   min-height: 2.4em;
   padding: 0.6em 0.9em;
   color: var(--muted);
