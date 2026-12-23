@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
-import { ChevronLeft } from './icons';
+import { ChevronLeft, ChevronRight } from './icons';
 import { PressableScale } from './Pressable';
 import { T } from './Text';
 import { space } from './theme';
@@ -18,6 +18,7 @@ export function goBack(fallback = '/') {
 export function BackButton({ fallback = '/' }: { fallback?: string }) {
   const { c, rtl } = useTheme();
   const t = useT();
+  const Chevron = rtl ? ChevronRight : ChevronLeft;
   return (
     <PressableScale
       accessibilityLabel={t.back}
@@ -25,7 +26,7 @@ export function BackButton({ fallback = '/' }: { fallback?: string }) {
       onPress={() => goBack(fallback)}
       style={[styles.round, { backgroundColor: c.surface, borderColor: c.border }]}
     >
-      <ChevronLeft size={22} color={c.text} style={rtl ? { transform: [{ scaleX: -1 }] } : undefined} />
+      <Chevron size={22} color={c.text} />
     </PressableScale>
   );
 }

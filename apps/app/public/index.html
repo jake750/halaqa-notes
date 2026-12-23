@@ -2,13 +2,31 @@
 <html lang="%LANG_ISO_CODE%">
   <head>
     <meta charset="utf-8" />
-    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#F7F6F2" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="Local-first study notes for your group: live editing, version history and flashcards with spaced repetition." />
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>%WEB_TITLE%</title>
+    <link rel="preload" href="/fonts/plex-1/400-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/plex-1/600-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Printed by scripts/build_web_fonts.py. -->
+    <style id="hq-fonts">
+      @font-face{font-family:IBMPlexSans_400Regular;src:url(/fonts/plex-1/400-latin.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2070-208E,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+2248,U+2260,U+2264-2265}
+      @font-face{font-family:IBMPlexSans_400Regular;src:url(/fonts/plex-1/400-ext.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-02C5,U+02C7-02D9,U+02DB,U+02DD-1FFF,U+20A0-20AB,U+20AD-20CF,U+2100-2121,U+2123-218F,U+2194-2211,U+2213-2214,U+2216-2247,U+2249-225F,U+2261-2263,U+2266-2BFF}
+      @font-face{font-family:IBMPlexSansArabic_400Regular;src:url(/fonts/plex-1/400-arabic.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFC}
+      @font-face{font-family:IBMPlexSans_500Medium;src:url(/fonts/plex-1/500-latin.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2070-208E,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+2248,U+2260,U+2264-2265}
+      @font-face{font-family:IBMPlexSans_500Medium;src:url(/fonts/plex-1/500-ext.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-02C5,U+02C7-02D9,U+02DB,U+02DD-1FFF,U+20A0-20AB,U+20AD-20CF,U+2100-2121,U+2123-218F,U+2194-2211,U+2213-2214,U+2216-2247,U+2249-225F,U+2261-2263,U+2266-2BFF}
+      @font-face{font-family:IBMPlexSansArabic_500Medium;src:url(/fonts/plex-1/500-arabic.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFC}
+      @font-face{font-family:IBMPlexSans_600SemiBold;src:url(/fonts/plex-1/600-latin.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2070-208E,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+2248,U+2260,U+2264-2265}
+      @font-face{font-family:IBMPlexSans_600SemiBold;src:url(/fonts/plex-1/600-ext.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-02C5,U+02C7-02D9,U+02DB,U+02DD-1FFF,U+20A0-20AB,U+20AD-20CF,U+2100-2121,U+2123-218F,U+2194-2211,U+2213-2214,U+2216-2247,U+2249-225F,U+2261-2263,U+2266-2BFF}
+      @font-face{font-family:IBMPlexSansArabic_600SemiBold;src:url(/fonts/plex-1/600-arabic.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFC}
+      @font-face{font-family:IBMPlexSans_700Bold;src:url(/fonts/plex-1/700-latin.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2070-208E,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+2248,U+2260,U+2264-2265}
+      @font-face{font-family:IBMPlexSans_700Bold;src:url(/fonts/plex-1/700-ext.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-02C5,U+02C7-02D9,U+02DB,U+02DD-1FFF,U+20A0-20AB,U+20AD-20CF,U+2100-2121,U+2123-218F,U+2194-2211,U+2213-2214,U+2216-2247,U+2249-225F,U+2261-2263,U+2266-2BFF}
+      @font-face{font-family:IBMPlexSansArabic_700Bold;src:url(/fonts/plex-1/700-arabic.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFC}
+    </style>
     <style id="expo-reset">
       html,
       body {

@@ -1,10 +1,12 @@
 // Icons used by the app, imported one file each: Metro does not tree-shake, so importing
-// from the lucide-react-native barrel bundled all ~1,700 icons. Add new icons here.
+// from the lucide-react-native barrel bundled all ~1,700 icons. Add new icons here and in icons.web.ts.
 export { default as ArchiveRestore } from 'lucide-react-native/icons/archive-arrow-up';
+export { default as ArrowLeft } from 'lucide-react-native/icons/arrow-left';
 export { default as ArrowRight } from 'lucide-react-native/icons/arrow-right';
 export { default as BookOpenText } from 'lucide-react-native/icons/book-open-text';
 export { default as Check } from 'lucide-react-native/icons/check';
 export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';
+export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
 export { default as Cloud } from 'lucide-react-native/icons/cloud';
 export { default as CloudOff } from 'lucide-react-native/icons/cloud-off';
 export { default as Copy } from 'lucide-react-native/icons/copy';

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { ArrowRight, Link2, Plus } from '../../ui/icons';
+import { ArrowLeft, ArrowRight, Link2, Plus } from '../../ui/icons';
 import { useAllNotes, useDecks, useGroupInfo, useGroupRefs, useMembers, useNotes, useNow, usePresence, useProfile, useQueue, type NoteSummary } from '../../data/hooks';
 import { useT } from '../../lib/i18n';
 import { firstName } from '../../lib/format';
@@ -69,7 +69,7 @@ export default function Home() {
           </View>
           {due ? (
             <View style={[styles.go, { backgroundColor: c.accentText }]}>
-              <ArrowRight size={20} color={c.accent} style={rtl ? { transform: [{ scaleX: -1 }] } : undefined} />
+              {rtl ? <ArrowLeft size={20} color={c.accent} /> : <ArrowRight size={20} color={c.accent} />}
             </View>
           ) : null}
         </PressableScale>

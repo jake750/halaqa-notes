@@ -1,6 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
@@ -20,7 +19,7 @@ interface Props {
 
 /** Pulled down this far (or flicked), a sheet closes; less than that, it springs back. */
 const CLOSE_AT = 96;
-const FLICK = 900;
+const FLICK = 0.9;
 
 /**
  * Bottom sheet on phones, centred dialog on wide screens. Opens with a spring and closes
@@ -52,16 +51,21 @@ export function Sheet({ open, onClose, title, children }: Props) {
     }
   }, [open, progress, drag]);
 
-  const pull = Gesture.Pan()
-    .enabled(!wide)
-    .activeOffsetY(6)
-    .onUpdate((e) => {
-      drag.set(Math.max(0, e.translationY));
-    })
-    .onEnd((e) => {
-      if (e.translationY > CLOSE_AT || e.velocityY > FLICK) runOnJS(onClose)();
-      else drag.set(withSpring(0, springs.sheet));
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+  // React Native's own responder: the gesture library would add 50 KB to the web app for this.
+  // eslint-disable-next-line react-hooks/refs -- read when the finger lifts, never while rendering
+  const [pull] = useState(() => {
+    const back = () => drag.set(withSpring(0, springs.sheet));
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 6 && g.dy > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => drag.set(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => (g.dy > CLOSE_AT || g.vy > FLICK ? close.current() : back()),
+      onPanResponderTerminate: back,
     });
+  });
 
   const backdrop = useAnimatedStyle(() => ({ opacity: Math.min(1, progress.value) }));
   const panel = useAnimatedStyle(() =>
@@ -73,8 +77,8 @@ export function Sheet({ open, onClose, title, children }: Props) {
   if (!mounted) return null;
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      {/* A modal is a separate window on Android: gestures and the reading direction start again here. */}
-      <GestureHandlerRootView style={[styles.fill, { direction: rtl ? 'rtl' : 'ltr' }]}>
+      {/* A modal is a separate window on Android: the reading direction starts again here. */}
+      <View style={[styles.fill, { direction: rtl ? 'rtl' : 'ltr' }]}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={StyleSheet.absoluteFill}>
           <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.overlay }, backdrop]}>
             {/* The close button below says the same thing to a screen reader, so this one stays out of its way. */}
@@ -97,19 +101,17 @@ export function Sheet({ open, onClose, title, children }: Props) {
             >
               {/* Fills the gap the opening spring would show under the sheet when it overshoots. */}
               {!wide ? <View style={[styles.skirt, { backgroundColor: c.bg }]} /> : null}
-              <GestureDetector gesture={pull}>
-                <View style={styles.head}>
-                  {!wide ? <View style={[styles.grabber, { backgroundColor: c.border }]} /> : null}
-                  <View style={styles.titleRow}>
-                    <T variant="heading" style={styles.title} accessibilityRole="header" numberOfLines={2}>
-                      {title ?? ''}
-                    </T>
-                    <PressableScale accessibilityLabel={t.close} hitSlop={8} onPress={onClose} style={[styles.close, { backgroundColor: c.sunken }]}>
-                      <X size={17} color={c.muted} />
-                    </PressableScale>
-                  </View>
+              <View style={[styles.head, wide ? null : styles.pull]} {...(wide ? null : pull.panHandlers)}>
+                {!wide ? <View style={[styles.grabber, { backgroundColor: c.border }]} /> : null}
+                <View style={styles.titleRow}>
+                  <T variant="heading" style={styles.title} accessibilityRole="header" numberOfLines={2}>
+                    {title ?? ''}
+                  </T>
+                  <PressableScale accessibilityLabel={t.close} hitSlop={8} onPress={onClose} style={[styles.close, { backgroundColor: c.sunken }]}>
+                    <X size={17} color={c.muted} />
+                  </PressableScale>
                 </View>
-              </GestureDetector>
+              </View>
               <ScrollView style={styles.body} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
                 {children}
               </ScrollView>
@@ -117,13 +119,15 @@ export function Sheet({ open, onClose, title, children }: Props) {
           </View>
         </KeyboardAvoidingView>
         <ToastHost open={open} />
-      </GestureHandlerRootView>
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  // On the web, keeps the browser from scrolling the page with the same finger.
+  pull: { touchAction: 'none' } as object,
   host: { flex: 1, justifyContent: 'flex-end' },
   hostWide: { justifyContent: 'center', alignItems: 'center', padding: space.xl },
   panel: {

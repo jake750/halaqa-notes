@@ -3,22 +3,16 @@ import { reloadAppAsync } from 'expo';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { Platform, Pressable, Text, useColorScheme, View } from 'react-native';
 import { getStore } from '../data/store';
+import { startOffline } from '../lib/offline';
 import { langOf, STRINGS, type Strings } from '../lib/strings';
 import '../ui/web.css';
+import { useAppFonts } from '../ui/fonts';
 import { palettes } from '../ui/theme';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { useFonts } from 'expo-font';
-import { IBMPlexSans_400Regular, IBMPlexSans_500Medium, IBMPlexSans_600SemiBold, IBMPlexSans_700Bold } from '@expo-google-fonts/ibm-plex-sans';
-import {
-  IBMPlexSansArabic_400Regular,
-  IBMPlexSansArabic_500Medium,
-  IBMPlexSansArabic_600SemiBold,
-  IBMPlexSansArabic_700Bold,
-} from '@expo-google-fonts/ibm-plex-sans-arabic';
 import { useAppReady } from '../data/hooks';
 import { ThemeProvider, useTheme } from '../ui/ThemeProvider';
 import { ToastProvider } from '../ui/Toast';
@@ -26,23 +20,15 @@ import { ToastProvider } from '../ui/Toast';
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
-  const [fonts] = useFonts({
-    IBMPlexSans_400Regular,
-    IBMPlexSans_500Medium,
-    IBMPlexSans_600SemiBold,
-    IBMPlexSans_700Bold,
-    IBMPlexSansArabic_400Regular,
-    IBMPlexSansArabic_500Medium,
-    IBMPlexSansArabic_600SemiBold,
-    IBMPlexSansArabic_700Bold,
-  });
+  const fonts = useAppFonts();
   const ready = useAppReady();
-  const loaded = (fonts || Platform.OS === 'web') && ready !== 'loading';
+  const loaded = fonts && ready !== 'loading';
 
   useEffect(() => {
     if (!loaded) return;
     void SplashScreen.hideAsync().catch(() => {});
     hideWebBootShell();
+    startOffline();
   }, [loaded]);
 
   if (!loaded) return null;
