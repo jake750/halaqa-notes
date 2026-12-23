@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { createGroupDoc, createNote, noteFragment, notePlainText, noteTitleText, setNoteTitle, setNoteTrashed } from '@halaqa/core';
-import { clocksIn, touchesNote } from '../src/features/useEditorBridge';
+import { EditorFeed, touchesNote } from '../src/features/useEditorBridge';
 
 function para(text: string) {
   const p = new Y.XmlElement('paragraph');
@@ -27,32 +27,30 @@ describe('editor bridge: only the open note crosses into the WebView', () => {
     expect(seen).toEqual([false, false, false, true, true, true]);
   });
 
-  it('a replica fed diffs against its own clocks stays complete and correct', () => {
+  it('a replica fed by EditorFeed stays complete and correct', () => {
     const native = createGroupDoc();
     const open = createNote(native, { by: 'a', title: 'Open' });
     const other = createNote(native, { by: 'a', title: 'Other' });
     const editor = new Y.Doc({ gc: false });
     // Editor ready: full state once.
     Y.applyUpdate(editor, Y.encodeStateAsUpdate(native));
-    let clocks = Y.decodeStateVector(Y.encodeStateVector(native));
+    const feed = new EditorFeed();
     let sentBytes = 0;
-    native.on('afterTransaction', (tr: Y.Transaction) => {
-      if (tr.origin === 'editor' || !touchesNote(native, tr, open)) return;
-      const diff = Y.encodeStateAsUpdate(native, Y.encodeStateVector(clocks));
-      clocks = Y.decodeStateVector(Y.encodeStateVector(native));
-      sentBytes += diff.length;
-      Y.applyUpdate(editor, diff, 'native');
+    native.on('update', (u: Uint8Array, origin: unknown, _doc: Y.Doc, tr: Y.Transaction) => {
+      if (origin === 'editor') return;
+      const send = feed.next(u, touchesNote(native, tr, open));
+      if (!send) return;
+      sentBytes += send.length;
+      Y.applyUpdate(editor, send, 'native');
     });
     editor.on('update', (u: Uint8Array, origin: unknown) => {
-      if (origin === 'native') return;
-      Y.applyUpdate(native, u, 'editor');
-      for (const [client, clock] of clocksIn(u)) if ((clocks.get(client) ?? 0) < clock) clocks.set(client, clock);
+      if (origin !== 'native') Y.applyUpdate(native, u, 'editor');
     });
 
     // A classmate types a lot in another note: nothing is sent.
-    for (let i = 0; i < 50; i++) noteFragment(native, other).insert(0, [para(`line ${i}`)]);
+    for (let i = 0; i < 150; i++) noteFragment(native, other).insert(0, [para(`line ${i}`)]);
     expect(sentBytes).toBe(0);
-    // Then edits the open note: one diff that also carries the skipped history (no gaps).
+    // Then edits the open note: one update that also carries the skipped history (no gaps).
     noteFragment(native, open).insert(0, [para('from a classmate')]);
     expect(sentBytes).toBeGreaterThan(0);
     // Typing in the editor flows back.
@@ -62,8 +60,26 @@ describe('editor bridge: only the open note crosses into the WebView', () => {
     expect(notePlainText(editor, open)).toBe(notePlainText(native, open));
     expect(notePlainText(native, open)).toBe('from a classmate\ntyped in the editor');
     expect(noteTitleText(native, open)!.toString()).toBe('Open!');
+    expect(notePlainText(editor, other)).toBe(notePlainText(native, other));
     // Nothing is stuck waiting for missing structs on either side.
     expect(editor.store.pendingStructs).toBeNull();
     expect(native.store.pendingStructs).toBeNull();
+  });
+
+  it('a letter from a classmate stays small, however much the group has deleted', () => {
+    const native = createGroupDoc();
+    const open = createNote(native, { by: 'a', title: 'Open' });
+    noteFragment(native, open).insert(0, [para('text')]);
+    const line = (noteFragment(native, open).get(0) as Y.XmlElement).get(0) as Y.XmlText;
+    // Scattered deletions, which Yjs can't fold into one range.
+    line.insert(0, 'ab'.repeat(500));
+    for (let i = 0; i < 500; i++) line.delete(i, 1);
+    const feed = new EditorFeed();
+    let sent: Uint8Array | null = null;
+    native.on('update', (u: Uint8Array, _o: unknown, _d: Y.Doc, tr: Y.Transaction) => {
+      sent = feed.next(u, touchesNote(native, tr, open));
+    });
+    line.insert(0, 'x');
+    expect(sent!.length).toBeLessThan(100);
   });
 });

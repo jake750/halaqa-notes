@@ -30,8 +30,9 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     surface: '#FFFFFF',
     sunken: '#EFEDE7',
     text: '#1D1C1A',
-    muted: '#6B6862',
-    faint: '#A19D95',
+    muted: '#5F5C56',
+    // Quieter than muted, and still 4.5:1 on every surface: small print has to be readable.
+    faint: '#6E6A63',
     border: '#E4E1D9',
     accent: '#1F6B55',
     accentText: '#FFFFFF',
@@ -39,7 +40,7 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     highlight: '#F7E2A1',
     danger: '#B93A2B',
     dangerSoft: '#F7E1DD',
-    warn: '#9A6A12',
+    warn: '#8A5D0C',
     warnSoft: '#F6EAD0',
     info: '#3E63DD',
     overlay: 'rgba(20, 18, 14, 0.32)',
@@ -51,7 +52,7 @@ export const palettes: Record<'light' | 'dark', Palette> = {
     sunken: '#181817',
     text: '#ECEAE4',
     muted: '#A29E96',
-    faint: '#6D6A64',
+    faint: '#8B877F',
     border: '#2C2B28',
     accent: '#5DBF9B',
     accentText: '#0D2A20',
@@ -109,7 +110,8 @@ export const type = {
 export const springs = {
   bounce: { damping: 14, stiffness: 420, mass: 1 },
   soft: { damping: 22, stiffness: 300, mass: 1 },
-  exit: { damping: 30, stiffness: 500, mass: 1 },
+  /** Sheets travel far: only a hint of overshoot, or the content bounces past the eye. */
+  sheet: { damping: 30, stiffness: 340, mass: 1 },
   press: { damping: 18, stiffness: 600, mass: 0.6 },
 } as const;
 

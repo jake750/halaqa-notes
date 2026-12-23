@@ -3,6 +3,7 @@ export * from './bridge';
 export * from './fsrs';
 export * from './group';
 export * from './ids';
+export * from './math-text';
 export * from './personal';
 export * from './stats';
 export * from './text-diff';

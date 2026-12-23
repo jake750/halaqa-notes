@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
+import { reloadAppAsync } from 'expo';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { Platform, Pressable, Text, useColorScheme, View } from 'react-native';
 import { getStore } from '../data/store';
-import { STRINGS, type Strings } from '../lib/i18n';
+import { langOf, STRINGS, type Strings } from '../lib/strings';
+import '../ui/web.css';
 import { palettes } from '../ui/theme';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -60,11 +62,11 @@ export default function RootLayout() {
 }
 
 function Navigator() {
-  const { c } = useTheme();
+  const { c, rtl } = useTheme();
   return (
     <>
       <StatusBar style={c.scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'slide_from_right' }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: rtl ? 'slide_from_left' : 'slide_from_right' }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
         <Stack.Screen name="session" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
@@ -84,9 +86,9 @@ function hideWebBootShell() {
 
 function fallbackStrings(): Strings {
   try {
-    return getStore().personal.getMap('settings').get('lang') === 'ar' ? STRINGS.ar : STRINGS.en;
+    return STRINGS[langOf(getStore().personal.getMap('settings').get('lang'))];
   } catch {
-    return STRINGS.en;
+    return STRINGS[langOf(undefined)];
   }
 }
 
@@ -95,11 +97,7 @@ function Failure({ message, onRetry }: { message: string; onRetry?: () => void }
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const c = palettes[scheme];
   const t = fallbackStrings();
-  const retry =
-    onRetry ??
-    (() => {
-      if (Platform.OS === 'web') window.location.reload();
-    });
+  const retry = onRetry ?? (() => void reloadAppAsync('storage failed'));
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: c.bg }}>
       <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: '600', color: c.text, textAlign: 'center' }}>

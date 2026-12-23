@@ -16,6 +16,7 @@ import { Screen } from '../ui/Screen';
 import { T } from '../ui/Text';
 import { radius, space, STAGGER_MS } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useAction } from '../ui/useAction';
 
 export default function Welcome() {
   const t = useT();
@@ -23,13 +24,11 @@ export default function Welcome() {
   const profile = useProfile();
   const input = useInputStyle();
   const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  if (profile.name) return <Redirect href="/" />;
+  const [busy, run] = useAction();
+  // Saving the name must not send you home before the first group is ready.
+  if (profile.name && !busy) return <Redirect href="/" />;
 
-  const start = async () => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setBusy(true);
+  const setUp = async (trimmed: string) => {
     const store = getStore();
     updateProfile(store.personal, { name: trimmed });
     store.profile = { ...store.profile, name: trimmed };
@@ -45,25 +44,30 @@ export default function Welcome() {
     }
     if (listGroups(store.personal).length === 0) {
       const session = await store.createGroup(t.firstGroupName);
-      addSampleContent(session.doc, store.profile.id);
+      addSampleContent(session.doc, store.profile.id, lang);
     }
     store.syncMemberships();
     router.replace('/');
+  };
+  const start = () => {
+    const trimmed = name.trim();
+    if (trimmed) run(() => setUp(trimmed));
   };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen>
         <View style={styles.wrap}>
-          <View style={styles.langRow}>
+          <View style={styles.langRow} accessibilityRole="radiogroup" accessibilityLabel={t.language}>
             {(['en', 'ar'] as const).map((l) => (
               <PressableScale
                 key={l}
                 onPress={() => setSetting('lang', l)}
-                accessibilityState={{ selected: lang === l }}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: lang === l }}
                 style={[styles.lang, { backgroundColor: lang === l ? c.accentSoft : 'transparent' }]}
               >
-                <T variant="caption" weight={600} tone={lang === l ? 'accent' : 'muted'}>
+                <T variant="caption" weight={600} align="center" tone={lang === l ? 'accent' : 'muted'}>
                   {l === 'en' ? 'English' : 'العربية'}
                 </T>
               </PressableScale>
@@ -73,7 +77,7 @@ export default function Welcome() {
             <Logo size={88} />
           </Animated.View>
           <Animated.View entering={FadeInDown.springify().damping(18).delay(STAGGER_MS * 2)}>
-            <T variant="display" align="center">
+            <T variant="display" align="center" accessibilityRole="header">
               {t.welcomeTitle}
             </T>
           </Animated.View>
@@ -111,7 +115,7 @@ export default function Welcome() {
 const styles = StyleSheet.create({
   wrap: { flex: 1, justifyContent: 'center', maxWidth: 440, width: '100%', alignSelf: 'center', paddingVertical: space.xxl },
   langRow: { flexDirection: 'row', alignSelf: 'center', gap: space.xs, marginBottom: space.xxxl },
-  lang: { paddingHorizontal: space.md, height: 32, justifyContent: 'center', borderRadius: radius.pill },
+  lang: { paddingHorizontal: space.md, minHeight: 40, justifyContent: 'center', borderRadius: radius.pill },
   logo: { alignSelf: 'center', marginBottom: space.xxl },
   body: { marginTop: space.md, maxWidth: 360, alignSelf: 'center' },
   form: { marginTop: space.xxxl },

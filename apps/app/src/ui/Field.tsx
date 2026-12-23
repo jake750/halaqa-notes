@@ -13,5 +13,5 @@ export function useInputStyle() {
 }
 
 const styles = StyleSheet.create({
-  input: { height: 50, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, fontSize: 16 },
+  input: { minHeight: 50, paddingVertical: 10, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, fontSize: 16 },
 });

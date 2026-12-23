@@ -32,7 +32,7 @@ export function CardSheet({
   const t = useT();
   const key = card ? `card:${card.id}` : selection ? `${selection.text}|${selection.context}|${selection.offset ?? ''}` : 'none';
   return (
-    <Sheet open={open} onClose={onClose} title={card ? t.editCard : t.makeCard} scroll>
+    <Sheet open={open} onClose={onClose} title={card ? t.editCard : t.makeCard}>
       {/* Keyed so each new highlight (or card) starts a fresh draft. */}
       <CardForm key={key} selection={selection} card={card} groupId={groupId} noteId={noteId} onClose={onClose} onSaved={onSaved} />
     </Sheet>
@@ -59,12 +59,13 @@ function CardForm({
   const input = useInputStyle();
   const session = useSession(groupId);
   const profile = useProfile();
-  const [front, setFront] = useState(() => card?.front ?? (selection ? draftFromSelection(selection).front : ''));
-  const [back, setBack] = useState(() => card?.back ?? (selection ? draftFromSelection(selection).back : ''));
+  const [draft] = useState(() => card ?? (selection ? draftFromSelection(selection) : { front: '', back: '' }));
+  const [front, setFront] = useState(draft.front);
+  const [back, setBack] = useState(draft.back);
   const save = () => {
     if (!session || !front.trim() || !back.trim()) return;
     if (card) updateCard(session.doc, card.id, { front: front.trim(), back: back.trim() });
-    else addCard(session.doc, { noteId, front, back, quote: selection?.context.trim() ?? '', by: profile.id });
+    else addCard(session.doc, { noteId, front: front.trim(), back: back.trim(), quote: selection?.context.trim() ?? '', by: profile.id });
     onSaved();
   };
   return (
@@ -109,6 +110,6 @@ function CardForm({
 
 const styles = StyleSheet.create({
   label: { marginBottom: space.sm },
-  multi: { height: undefined, minHeight: 72, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top' },
+  multi: { minHeight: 72, maxHeight: 220, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top' },
   row: { flexDirection: 'row', gap: space.sm, marginTop: space.xl },
 });

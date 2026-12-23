@@ -24,6 +24,7 @@ export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
 export { default as Search } from 'lucide-react-native/icons/search';
 export { default as Share2 } from 'lucide-react-native/icons/share-2';
 export { default as Trash2 } from 'lucide-react-native/icons/trash';
+export { default as TriangleAlert } from 'lucide-react-native/icons/triangle-alert';
 export { default as UserPlus } from 'lucide-react-native/icons/user-plus';
 export { default as UserRound } from 'lucide-react-native/icons/user-round';
 export { default as X } from 'lucide-react-native/icons/x';

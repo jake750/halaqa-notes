@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import * as Y from 'yjs';
 import { encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { dropIfEmpty, fromBase64, saveVersion, toBase64, touchNote } from '@halaqa/core';
@@ -7,6 +7,8 @@ import type { GroupSession } from '../data/store';
 
 const VERSION_EVERY_MS = 10 * 60_000;
 const TOUCH_EVERY_MS = 4_000;
+/** Skipped updates are folded together once there are this many. */
+const FOLD_AT = 64;
 
 /** Does this transaction change the open note's body or title? */
 export function touchesNote(doc: Y.Doc, tr: Y.Transaction, noteId: string): boolean {
@@ -25,32 +27,56 @@ export function touchesNote(doc: Y.Doc, tr: Y.Transaction, noteId: string): bool
   return false;
 }
 
-/** Highest clock per client in an update (what the editor holds once it sent it). */
-export function clocksIn(update: Uint8Array): Map<number, number> {
-  const out = new Map<number, number>();
-  for (const s of Y.decodeUpdate(update).structs) {
-    const end = s.id.clock + s.length;
-    if ((out.get(s.id.client) ?? 0) < end) out.set(s.id.client, end);
+/**
+ * Decides what the editor's copy is sent. Changes elsewhere in the group wait here, because
+ * the editor doesn't show them; they go along with the next change to its own note, so its
+ * copy never has a gap. Only the updates themselves travel. (Asking Yjs for "everything newer
+ * than this" instead repeats every deletion the group ever made, on each letter a classmate
+ * types.)
+ */
+export class EditorFeed {
+  private waiting: Uint8Array[] = [];
+
+  /** The editor just got the whole state: nothing is owed to it. */
+  reset(): void {
+    this.waiting = [];
   }
-  return out;
+
+  /** Returns what to send now, or null when it can wait. */
+  next(update: Uint8Array, touches: boolean): Uint8Array | null {
+    if (!touches) {
+      this.waiting.push(update);
+      if (this.waiting.length >= FOLD_AT) this.waiting = [Y.mergeUpdates(this.waiting)];
+      return null;
+    }
+    const out = this.waiting.length === 0 ? update : Y.mergeUpdates([...this.waiting, update]);
+    this.waiting = [];
+    return out;
+  }
 }
 
 /**
  * Native half of the editor bridge. The app's Y.Doc stays the source of truth; the
  * WebView editor gets a replica:
  *   editor ready  -> send it exactly what it is missing (diff against its state vector)
- *   app update    -> forwarded only when it touches this note, as a diff against what
- *                    the editor already holds (typing elsewhere in the group costs it nothing)
+ *   app update    -> forwarded only when it touches this note, together with whatever was
+ *                    held back since (typing elsewhere in the group costs it nothing)
  *   editor update -> apply here with origin 'editor' (then storage + network pick it up)
  *   presence      -> other people's carets flow in, my caret flows out through awareness
+ *
+ * `onEmptyTrashed` is told when leaving the note moved it to the trash because its text had
+ * been cleared.
  */
-export function useEditorBridge(session: GroupSession | undefined, noteId: string, ref: RefObject<NoteEditorRef | null>) {
+export function useEditorBridge(session: GroupSession | undefined, noteId: string, ref: RefObject<NoteEditorRef | null>, onEmptyTrashed: () => void) {
   const ready = useRef(false);
   const edited = useRef(false);
   const lastTouch = useRef(0);
   const lastVersion = useRef(0);
-  /** What the editor's replica holds, per client. */
-  const editorClocks = useRef<Map<number, number>>(new Map());
+  const feed = useRef(new EditorFeed());
+  const trashed = useRef(onEmptyTrashed);
+  useLayoutEffect(() => {
+    trashed.current = onEmptyTrashed;
+  });
 
   useEffect(() => {
     if (!session) return;
@@ -59,30 +85,29 @@ export function useEditorBridge(session: GroupSession | undefined, noteId: strin
     edited.current = false;
     session.setPresence({ noteId, cursor: null });
 
-    const onTransaction = (tr: Y.Transaction) => {
-      if (tr.origin === 'editor' || !ready.current || !touchesNote(doc, tr, noteId)) return;
-      // Diff against the editor's clocks: includes anything it skipped before, so its replica never has gaps.
-      const diff = Y.encodeStateAsUpdate(doc, Y.encodeStateVector(editorClocks.current));
-      editorClocks.current = Y.decodeStateVector(Y.encodeStateVector(doc));
-      ref.current?.applyUpdate(toBase64(diff));
+    const onUpdate = (update: Uint8Array, origin: unknown, _doc: Y.Doc, tr: Y.Transaction) => {
+      if (origin === 'editor' || !ready.current) return;
+      const send = feed.current.next(update, touchesNote(doc, tr, noteId));
+      if (send) ref.current?.applyUpdate(toBase64(send));
     };
     const onAwareness = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }) => {
       if (!ready.current) return;
       const changed = [...added, ...updated, ...removed].filter((id) => id !== doc.clientID);
       if (changed.length) ref.current?.applyAwareness(toBase64(encodeAwarenessUpdate(awareness, changed)));
     };
-    doc.on('afterTransaction', onTransaction);
+    doc.on('update', onUpdate);
     awareness.on('update', onAwareness);
     return () => {
-      doc.off('afterTransaction', onTransaction);
+      doc.off('update', onUpdate);
       awareness.off('update', onAwareness);
       ready.current = false;
       session.setPresence({ noteId: null, cursor: null });
       const p = session.profile();
       // "New note" then back: don't leave an empty Untitled behind (unless a classmate is in it).
       const othersHere = session.presence().some((x) => x.noteId === noteId);
-      if (!othersHere && dropIfEmpty(doc, noteId, p.id)) return;
-      if (edited.current) saveVersion(doc, { noteId, by: p.id, byName: p.name });
+      const dropped = !othersHere && dropIfEmpty(doc, noteId, p.id);
+      if (dropped === 'trashed') trashed.current();
+      if (!dropped && edited.current) saveVersion(doc, { noteId, by: p.id, byName: p.name });
     };
   }, [session, noteId, ref]);
 
@@ -90,10 +115,9 @@ export function useEditorBridge(session: GroupSession | undefined, noteId: strin
     async (stateVector: string) => {
       if (!session) return;
       ready.current = true;
-      // The first load sends the group doc once (the WebView starts empty); after that only diffs.
-      const diff = Y.encodeStateAsUpdate(session.doc, fromBase64(stateVector));
-      editorClocks.current = Y.decodeStateVector(Y.encodeStateVector(session.doc));
-      ref.current?.applyUpdate(toBase64(diff));
+      feed.current.reset();
+      // The first load sends the group doc once (the WebView starts empty); after that only updates.
+      ref.current?.applyUpdate(toBase64(Y.encodeStateAsUpdate(session.doc, fromBase64(stateVector))));
       const others = [...session.awareness.getStates().keys()].filter((id) => id !== session.doc.clientID);
       if (others.length) ref.current?.applyAwareness(toBase64(encodeAwarenessUpdate(session.awareness, others)));
     },
@@ -103,11 +127,7 @@ export function useEditorBridge(session: GroupSession | undefined, noteId: strin
   const onLocalUpdate = useCallback(
     async (update: string) => {
       if (!session) return;
-      const bytes = fromBase64(update);
-      Y.applyUpdate(session.doc, bytes, 'editor');
-      for (const [client, clock] of clocksIn(bytes)) {
-        if ((editorClocks.current.get(client) ?? 0) < clock) editorClocks.current.set(client, clock);
-      }
+      Y.applyUpdate(session.doc, fromBase64(update), 'editor');
       edited.current = true;
       session.markEdited(noteId);
       const now = Date.now();

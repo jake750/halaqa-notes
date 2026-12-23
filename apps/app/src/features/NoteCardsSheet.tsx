@@ -32,7 +32,7 @@ export function NoteCardsSheet({ open, onClose, groupId, noteId }: { open: boole
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={`${t.cards} · ${cards.length}`} scroll>
+      <Sheet open={open} onClose={onClose} title={cards.length > 0 ? `${t.cards} · ${cards.length}` : t.cards}>
         {cards.length === 0 ? (
           <T tone="muted">{t.noCardsInNote}</T>
         ) : (
@@ -40,19 +40,20 @@ export function NoteCardsSheet({ open, onClose, groupId, noteId }: { open: boole
             {cards.map((card) => (
               <Animated.View key={card.id} layout={LinearTransition.springify().damping(20)} exiting={FadeOut.duration(160)}>
                 <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-                  <PressableScale scaleTo={0.98} accessibilityLabel={`${t.editCard}: ${card.front}`} onPress={() => setEditing(card)} style={{ flex: 1, minWidth: 0 }}>
-                    <T variant="callout" weight={600}>
-                      {card.front}
-                    </T>
-                    <T variant="caption" tone="muted" style={{ marginTop: 4 }}>
-                      {card.back}
-                    </T>
-                  </PressableScale>
-                  <PressableScale accessibilityLabel={t.editCard} hitSlop={6} onPress={() => setEditing(card)} style={styles.icon}>
+                  <PressableScale scaleTo={0.98} accessibilityLabel={`${t.editCard}: ${card.front}`} onPress={() => setEditing(card)} style={styles.edit}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <T variant="callout" weight={600} numberOfLines={6}>
+                        {card.front}
+                      </T>
+                      <T variant="caption" tone="muted" numberOfLines={4} style={{ marginTop: 4 }}>
+                        {card.back}
+                      </T>
+                    </View>
+                    {/* One button, not two that do the same: the pencil only shows that the card opens. */}
                     <Pencil size={16} color={c.faint} />
                   </PressableScale>
-                  <PressableScale accessibilityLabel={t.delete} hitSlop={6} onPress={() => remove(card)} style={styles.icon}>
-                    <Trash2 size={17} color={c.faint} />
+                  <PressableScale accessibilityLabel={`${t.delete}: ${card.front}`} hitSlop={6} onPress={() => remove(card)} style={styles.icon}>
+                    <Trash2 size={17} color={c.muted} />
                   </PressableScale>
                 </View>
               </Animated.View>
@@ -68,7 +69,7 @@ export function NoteCardsSheet({ open, onClose, groupId, noteId }: { open: boole
         onClose={() => setEditing(null)}
         onSaved={() => {
           setEditing(null);
-          toast(t.cardSaved);
+          toast(t.cardUpdated);
         }}
       />
     </>
@@ -77,5 +78,6 @@ export function NoteCardsSheet({ open, onClose, groupId, noteId }: { open: boole
 
 const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
-  icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  edit: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 4 },
+  icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
 });

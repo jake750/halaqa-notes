@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import { deleteNote, fragmentText, getNote, isNoteEmpty, noteFragment, safeTime, setNoteTrashed, wordCount, xmlTextPlain } from './group';
 import { randomId } from './ids';
+import { latexToText } from './math-text';
 
 export interface Version {
   id: string;
@@ -74,6 +75,14 @@ export function docAtVersion(doc: Y.Doc, version: Pick<Version, 'snap'>): Y.Doc 
 export function versionText(doc: Y.Doc, version: Pick<Version, 'snap' | 'noteId'>): string {
   const old = docAtVersion(doc, version);
   const text = fragmentText(noteFragment(old, version.noteId));
+  old.destroy();
+  return text;
+}
+
+/** A version as someone would read it in a list: like versionText, with formulas written out. */
+export function versionPreview(doc: Y.Doc, version: Pick<Version, 'snap' | 'noteId'>): string {
+  const old = docAtVersion(doc, version);
+  const text = fragmentText(noteFragment(old, version.noteId), latexToText);
   old.destroy();
   return text;
 }

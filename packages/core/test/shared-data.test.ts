@@ -132,7 +132,7 @@ describe('plain text of a note', () => {
       line('first', element('hardBreak'), 'second'),
       element('blockMath', { latex: 'a^2+b^2' }),
     ]);
-    expect(notePlainText(doc, id)).toBe('Energy is E=mc^2 here.\nfirst\nsecond\na^2+b^2');
+    expect(notePlainText(doc, id)).toBe('Energy is E=mc² here.\nfirst\nsecond\na²+b²');
   });
 
   it('list items keep one line each, without blank lines for empty ones', () => {

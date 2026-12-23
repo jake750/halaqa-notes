@@ -2,3 +2,4 @@
 export * from './bridge';
 export { applyTextDiff } from './text-diff';
 export { fromBase64, toBase64 } from './base64';
+export { inkOn } from './ids';

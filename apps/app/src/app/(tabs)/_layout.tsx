@@ -1,5 +1,5 @@
 import { forwardRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Redirect } from 'expo-router';
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
@@ -13,7 +13,6 @@ import { radius, space, springs } from '../../ui/theme';
 import { useTheme } from '../../ui/ThemeProvider';
 
 type RNView = ComponentRef<typeof View>;
-
 
 export default function TabsLayout() {
   const profile = useProfile();
@@ -29,7 +28,7 @@ export default function TabsLayout() {
             <TabButton label={t.tabNotes} icon={(color) => <BookOpenText size={21} color={color} />} />
           </TabTrigger>
           <TabTrigger name="review" href="/review" asChild>
-            <TabButton label={t.tabReview} badge={queue.length} icon={(color) => <Layers size={21} color={color} />} />
+            <TabButton label={t.tabReview} badge={queue.length} badgeLabel={t.dueToday(queue.length)} icon={(color) => <Layers size={21} color={color} />} />
           </TabTrigger>
           <TabTrigger name="you" href="/you" asChild>
             <TabButton label={t.tabYou} icon={(color) => <UserRound size={21} color={color} />} />
@@ -40,6 +39,10 @@ export default function TabsLayout() {
   );
 }
 
+/** The page shows through only as a blur (web); Android has no cheap one, so there the bar is solid. */
+const BAR = Platform.OS === 'web' ? { dark: 'rgba(32,32,30,0.8)', light: 'rgba(255,255,255,0.82)' } : { dark: '#20201E', light: '#FFFFFF' };
+const BLUR = Platform.OS === 'web' ? ({ backdropFilter: 'blur(18px) saturate(160%)' } as ViewStyle) : null;
+
 const TabBar = forwardRef<RNView, { children?: ReactNode }>(function TabBar({ children, ...rest }, ref) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -49,7 +52,7 @@ const TabBar = forwardRef<RNView, { children?: ReactNode }>(function TabBar({ ch
         ref={ref}
         {...rest}
         accessibilityRole="tablist"
-        style={[styles.bar, { backgroundColor: c.scheme === 'dark' ? 'rgba(32,32,30,0.92)' : 'rgba(255,255,255,0.92)', borderColor: c.border }]}
+        style={[styles.bar, BLUR, { backgroundColor: c.scheme === 'dark' ? BAR.dark : BAR.light, borderColor: c.border }]}
       >
         {children}
       </View>
@@ -57,12 +60,12 @@ const TabBar = forwardRef<RNView, { children?: ReactNode }>(function TabBar({ ch
   );
 });
 
-type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> & { label: string; icon: (color: string) => ReactNode; badge?: number } & Pick<
+type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> & { label: string; icon: (color: string) => ReactNode; badge?: number; badgeLabel?: string } & Pick<
     ComponentProps<typeof PressableScale>,
     'ref'
   >;
 
-const TabButton = forwardRef<RNView, TabButtonProps>(function TabButton({ label, icon, badge, isFocused, ...props }, ref) {
+const TabButton = forwardRef<RNView, TabButtonProps>(function TabButton({ label, icon, badge, badgeLabel, isFocused, ...props }, ref) {
   const { c } = useTheme();
   const bg = useAnimatedStyle(() => ({
     opacity: withSpring(isFocused ? 1 : 0, springs.soft),
@@ -70,19 +73,19 @@ const TabButton = forwardRef<RNView, TabButtonProps>(function TabButton({ label,
   }));
   const color = isFocused ? c.accent : c.muted;
   return (
-    <PressableScale ref={ref} {...props} scaleTo={0.92} accessibilityRole="tab" accessibilityState={{ selected: !!isFocused }} accessibilityLabel={label} style={styles.tab}>
+    <PressableScale ref={ref} {...props} scaleTo={0.92} accessibilityRole="tab" accessibilityState={{ selected: !!isFocused }} accessibilityLabel={badge ? `${label}, ${badgeLabel ?? badge}` : label} style={styles.tab}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.tabBg, { backgroundColor: c.accentSoft }, bg]} />
       <View>
         {icon(color)}
         {badge ? (
           <View style={[styles.badge, { backgroundColor: c.accent, borderColor: c.surface }]}>
-            <T variant="micro" style={{ color: c.accentText, fontSize: 10, lineHeight: 13 }}>
+            <T variant="micro" align="center" allowFontScaling={false} style={{ color: c.accentText, fontSize: 10, lineHeight: 13 }}>
               {badge > 99 ? '99+' : badge}
             </T>
           </View>
         ) : null}
       </View>
-      <T variant="micro" weight={600} style={{ color, marginTop: 2 }}>
+      <T variant="micro" weight={600} align="center" numberOfLines={1} style={{ color, marginTop: 2 }}>
         {label}
       </T>
     </PressableScale>
@@ -105,12 +108,12 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 10,
   },
-  tab: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
+  tab: { flex: 1, minHeight: 54, paddingVertical: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
   tabBg: { borderRadius: radius.lg },
   badge: {
     position: 'absolute',
     top: -6,
-    right: -12,
+    end: -12,
     minWidth: 18,
     height: 18,
     paddingHorizontal: 4,

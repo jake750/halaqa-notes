@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { roomIdFor, type Invite } from '@halaqa/core';
-import { useProfile } from '../data/hooks';
+import { useProfile, useSession } from '../data/hooks';
 import { getStore } from '../data/store';
 import { inviteFromRoute, scrubLocationHash } from '../lib/invite';
 import { useT } from '../lib/i18n';
 import { Button } from '../ui/Button';
+import { EmptyState } from '../ui/EmptyState';
 import { GroupTile } from '../ui/GroupTile';
 import { Screen } from '../ui/Screen';
 import { T } from '../ui/Text';
+import { goBack } from '../ui/TopBar';
+import { useAction } from '../ui/useAction';
 import { space } from '../ui/theme';
 
 /** Opens invite links: https://…/join#k=SECRET&n=NAME on the web and as an Android App Link. */
@@ -20,7 +23,9 @@ export default function Join() {
   const [invite] = useState<Invite | null>(() =>
     inviteFromRoute(params, Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : undefined),
   );
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useAction();
+  const id = invite ? roomIdFor(invite.secret) : undefined;
+  const member = useSession(id) !== undefined;
   const needsName = !profile.name && invite !== null;
 
   useEffect(() => {
@@ -35,19 +40,17 @@ export default function Join() {
   }, [needsName, invite]);
 
   if (needsName) return <Screen>{null}</Screen>;
-  if (!invite) {
+  if (!invite || !id) {
     return (
       <Screen>
         <View style={styles.wrap}>
-          <T variant="title" align="center">
-            {t.invalidInvite}
-          </T>
-          <Button label={t.done} onPress={() => router.replace('/')} style={{ marginTop: space.xl }} />
+          <EmptyState title={t.invalidInvite} body={t.joinBody}>
+            <Button label={t.goHome} onPress={() => router.dismissTo('/')} />
+          </EmptyState>
         </View>
       </Screen>
     );
   }
-  const id = roomIdFor(invite.secret);
   return (
     <Screen>
       <View style={styles.wrap}>
@@ -57,20 +60,22 @@ export default function Join() {
         <T variant="caption" tone="muted" align="center">
           {t.joinTitle}
         </T>
-        <T variant="display" align="center" style={{ marginTop: space.xs }}>
-          {invite.name || '—'}
+        <T variant="display" align="center" numberOfLines={3} accessibilityRole="header" style={{ marginTop: space.xs }}>
+          {invite.name || t.sharedGroup}
         </T>
         <Button
-          label={t.join}
+          label={member ? t.openGroup : t.join}
           size="lg"
           loading={busy}
           style={{ marginTop: space.xxl }}
-          onPress={async () => {
-            setBusy(true);
-            const session = await getStore().joinGroup(invite.secret, invite.name);
-            router.replace({ pathname: '/group/[groupId]', params: { groupId: session.id } });
-          }}
+          onPress={() =>
+            run(async () => {
+              const session = await getStore().joinGroup(invite.secret, invite.name);
+              router.replace({ pathname: '/group/[groupId]', params: { groupId: session.id } });
+            })
+          }
         />
+        <Button label={t.cancel} kind="ghost" onPress={() => goBack()} style={{ marginTop: space.sm }} />
       </View>
     </Screen>
   );

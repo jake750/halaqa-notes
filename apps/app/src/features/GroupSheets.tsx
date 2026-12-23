@@ -8,23 +8,26 @@ import { Button } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 import { T } from '../ui/Text';
 import { useInputStyle } from '../ui/Field';
+import { useAction } from '../ui/useAction';
 import { space } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+
+const openGroup = (groupId: string) => router.push({ pathname: '/group/[groupId]', params: { groupId } });
 
 export function NewGroupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
   const { c } = useTheme();
   const input = useInputStyle();
   const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const create = async () => {
+  const [busy, run] = useAction();
+  const create = () => {
     if (!name.trim()) return;
-    setBusy(true);
-    const session = await getStore().createGroup(name.trim());
-    setBusy(false);
-    setName('');
-    onClose();
-    router.push({ pathname: '/group/[groupId]', params: { groupId: session.id } });
+    run(async () => {
+      const session = await getStore().createGroup(name.trim());
+      setName('');
+      onClose();
+      openGroup(session.id);
+    });
   };
   return (
     <Sheet open={open} onClose={onClose} title={t.newGroup}>
@@ -37,6 +40,7 @@ export function NewGroupSheet({ open, onClose }: { open: boolean; onClose: () =>
         placeholder={t.groupNamePlaceholder}
         placeholderTextColor={c.faint}
         autoFocus
+        autoComplete="off"
         maxLength={60}
         returnKeyType="done"
         onSubmitEditing={create}
@@ -54,17 +58,20 @@ export function JoinGroupSheet({ open, onClose }: { open: boolean; onClose: () =
   const input = useInputStyle();
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
-  const join = async () => {
+  const [busy, run] = useAction();
+  const join = () => {
     const invite = parseInvite(link);
     if (!invite) {
       setError(t.invalidInvite);
       return;
     }
-    const session = await getStore().joinGroup(invite.secret, invite.name);
-    setLink('');
-    setError('');
-    onClose();
-    router.push({ pathname: '/group/[groupId]', params: { groupId: session.id } });
+    run(async () => {
+      const session = await getStore().joinGroup(invite.secret, invite.name);
+      setLink('');
+      setError('');
+      onClose();
+      openGroup(session.id);
+    });
   };
   return (
     <Sheet open={open} onClose={onClose} title={t.joinTitle}>
@@ -81,18 +88,21 @@ export function JoinGroupSheet({ open, onClose }: { open: boolean; onClose: () =
         placeholderTextColor={c.faint}
         autoFocus
         autoCapitalize="none"
+        autoComplete="off"
         autoCorrect={false}
+        spellCheck={false}
+        inputMode="url"
+        returnKeyType="go"
         onSubmitEditing={join}
-        style={[input, { textAlign: 'left' }]}
+        style={[input, { textAlign: 'left', writingDirection: 'ltr' }]}
         accessibilityLabel={t.joinTitle}
       />
       {error ? (
-        <T variant="caption" tone="danger" style={{ marginTop: space.sm }}>
+        <T variant="caption" tone="danger" accessibilityRole="alert" style={{ marginTop: space.sm }}>
           {error}
         </T>
       ) : null}
-      <Button label={t.join} size="lg" disabled={!link.trim()} onPress={join} style={{ marginTop: space.lg }} />
+      <Button label={t.join} size="lg" loading={busy} disabled={!link.trim()} onPress={join} style={{ marginTop: space.lg }} />
     </Sheet>
   );
 }
-

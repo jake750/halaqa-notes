@@ -1,3 +1,4 @@
+import { latexToText } from './math-text';
 import * as Y from 'yjs';
 import { colorFor, randomId } from './ids';
 import { applyTextDiff } from './text-diff';
@@ -205,12 +206,13 @@ export function setNoteTrashed(doc: Y.Doc, noteId: string, trashed: boolean): vo
   if (map instanceof Y.Map && (map.get('trashed') === true) !== trashed) map.set('trashed', trashed);
 }
 
-/** Plain text of a note body, block by block (used for previews, search and word counts). */
+/** Plain text of a note body, block by block, with formulas written out (used for search). */
 export function notePlainText(doc: Y.Doc, noteId: string): string {
-  return fragmentText(noteFragment(doc, noteId));
+  return fragmentText(noteFragment(doc, noteId), latexToText);
 }
 
-export function fragmentText(fragment: Y.XmlFragment | Y.XmlElement): string {
+/** Text of a body, block by block. `math` says how a formula reads: as raw LaTeX unless told otherwise. */
+export function fragmentText(fragment: Y.XmlFragment | Y.XmlElement, math: (latex: string) => string = (latex) => latex): string {
   const read = (node: Y.XmlFragment | Y.XmlElement): string => {
     const parts: string[] = [];
     // Text, line breaks and inline formulas share a line; anything else is a block on its own line.
@@ -223,7 +225,7 @@ export function fragmentText(fragment: Y.XmlFragment | Y.XmlElement): string {
         const name = child.nodeName;
         if (name === 'hardBreak' || name === 'inlineMath') inline = true;
         if (name === 'hardBreak') parts.push('\n');
-        else if (name === 'blockMath' || name === 'inlineMath') parts.push(safeText(child.getAttribute('latex')));
+        else if (name === 'blockMath' || name === 'inlineMath') parts.push(math(safeText(child.getAttribute('latex'))));
         else parts.push(read(child));
       }
     }
@@ -254,7 +256,7 @@ export function notePreview(doc: Y.Doc, noteId: string, max: number): string {
 }
 
 function blockText(block: Y.XmlElement): string {
-  return block.nodeName === 'blockMath' ? safeText(block.getAttribute('latex')) : fragmentText(block);
+  return block.nodeName === 'blockMath' ? latexToText(safeText(block.getAttribute('latex'))) : fragmentText(block, latexToText);
 }
 
 export function wordCount(text: string): number {

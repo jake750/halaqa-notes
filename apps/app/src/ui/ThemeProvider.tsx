@@ -53,11 +53,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     document.documentElement.style.colorScheme = scheme;
     document.documentElement.style.backgroundColor = c.bg;
+    document.documentElement.style.setProperty('--hq-accent', c.accent);
+    document.documentElement.dataset.scheme = scheme;
     document.documentElement.lang = lang;
     document.documentElement.dir = rtl ? 'rtl' : 'ltr';
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', c.bg);
-  }, [scheme, c.bg, lang, rtl]);
+    // Both of them: index.html has one per system scheme, and the app's own theme may differ from the system's.
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute('content', c.bg));
+  }, [scheme, c.bg, c.accent, lang, rtl]);
 
   const value = useMemo<ThemeValue>(
     () => ({

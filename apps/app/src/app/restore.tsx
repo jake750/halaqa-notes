@@ -34,6 +34,7 @@ export default function Restore() {
   }, []);
 
   const restore = async () => {
+    if (busy) return;
     const secret = parseRecovery(link);
     if (!secret) {
       setError(t.invalidRecovery);
@@ -44,7 +45,7 @@ export default function Restore() {
     try {
       await getStore().restoreProfile(secret);
       toast(t.profileRestored);
-      router.replace('/');
+      router.dismissTo('/');
     } catch (e) {
       const code = e instanceof RestoreError ? e.code : null;
       if (!code) console.error('[halaqa] could not restore the profile', e);
@@ -57,12 +58,12 @@ export default function Restore() {
   return (
     <View style={{ flex: 1 }}>
       <TopBar />
-      <Screen>
+      <Screen underBar>
         <View style={styles.wrap}>
           <View style={{ alignSelf: 'center', marginBottom: space.xl }}>
             <Logo size={64} />
           </View>
-          <T variant="title" align="center">
+          <T variant="title" align="center" accessibilityRole="header">
             {t.restoreTitle}
           </T>
           <T tone="muted" align="center" style={{ marginTop: space.sm, marginBottom: space.xl }}>
@@ -77,18 +78,21 @@ export default function Restore() {
             placeholder={t.recoveryPlaceholder}
             placeholderTextColor={c.faint}
             autoCapitalize="none"
+            autoComplete="off"
             autoCorrect={false}
+            spellCheck={false}
+            returnKeyType="go"
             secureTextEntry={link.startsWith('#p=')}
             onSubmitEditing={restore}
-            style={[input, { textAlign: 'left' }]}
+            style={[input, { textAlign: 'left', writingDirection: 'ltr' }]}
             accessibilityLabel={t.recoveryPlaceholder}
           />
           {error ? (
-            <T variant="caption" tone="danger" style={{ marginTop: space.sm }}>
+            <T variant="caption" tone="danger" accessibilityRole="alert" style={{ marginTop: space.sm }}>
               {error}
             </T>
           ) : null}
-          <Button label={busy ? t.restoring : t.restoreButton} size="lg" loading={busy} disabled={!link.trim() || busy} onPress={restore} style={{ marginTop: space.lg }} />
+          <Button label={busy ? t.restoring : t.restoreButton} size="lg" loading={busy} disabled={!link.trim()} onPress={restore} style={{ marginTop: space.lg }} />
         </View>
       </Screen>
     </View>

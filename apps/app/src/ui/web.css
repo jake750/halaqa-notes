@@ -1,0 +1,79 @@
+/* The web's own details for the React Native interface. Android ignores this file. */
+:root {
+  --hq-accent: #1f6b55;
+  --hq-thumb: rgb(120 116 108 / 0.4);
+}
+
+[role='button'],
+[role='tab'],
+[role='radio'],
+a,
+input,
+textarea {
+  /* No 300 ms wait for a double tap. */
+  touch-action: manipulation;
+}
+
+/* A visible place for the keyboard, only when the keyboard is in use. */
+[role='button']:focus,
+[role='tab']:focus,
+[role='radio']:focus,
+[role='dialog']:focus,
+[aria-modal='true'] > *:focus:not([role='button']) {
+  outline: none;
+}
+[role='button']:focus-visible,
+[role='tab']:focus-visible,
+[role='radio']:focus-visible {
+  outline: 2px solid var(--hq-accent);
+  outline-offset: 2px;
+}
+input:focus,
+textarea:not(.hq-title):not(.hq-latex):focus {
+  outline: 2px solid var(--hq-accent);
+  outline-offset: -1px;
+}
+
+@media (hover: hover) {
+  [role='button']:not([aria-disabled='true']):not([aria-hidden='true']),
+  [role='tab'],
+  [role='radio'] {
+    transition: filter 140ms ease-out;
+  }
+  [role='button']:not([aria-disabled='true']):not([aria-hidden='true']):hover,
+  [role='tab']:hover,
+  [role='radio']:hover {
+    filter: brightness(0.965);
+  }
+  :root[data-scheme='dark'] [role='button']:not([aria-disabled='true']):not([aria-hidden='true']):hover,
+  :root[data-scheme='dark'] [role='tab']:hover,
+  :root[data-scheme='dark'] [role='radio']:hover {
+    filter: brightness(1.14);
+  }
+}
+
+[role='heading'] {
+  text-wrap: balance;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--hq-accent) 28%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hq-thumb) transparent;
+}
+
+/* Scrolling to the end of a sheet must not start scrolling the page behind it. */
+[aria-modal='true'] * {
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [role='button'],
+  [role='tab'],
+  [role='radio'] {
+    transition: none !important;
+  }
+}

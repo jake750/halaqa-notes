@@ -4,12 +4,12 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { KeyRound, Minus, Plus } from '../../ui/icons';
-import { forecast, maturity, retention, reviewsPerDay, streak, updateProfile, updateSettings } from '@halaqa/core';
-import { useDecks, useProfile, useReviewData } from '../../data/hooks';
+import { forecast, maturity, retention, reviewsPerDay, SETTINGS_LIMITS, streak, updateProfile, updateSettings } from '@halaqa/core';
+import { useDecks, useNow, useProfile, useReviewData } from '../../data/hooks';
 import { setSetting } from '../../data/settings';
 import { getStore } from '../../data/store';
 import { useT } from '../../lib/i18n';
-import { percent } from '../../lib/format';
+import { percent, weekday } from '../../lib/format';
 import { useInputStyle } from '../../ui/Field';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -19,18 +19,18 @@ import { PressableScale } from '../../ui/Pressable';
 import { Screen, TAB_BAR_SPACE } from '../../ui/Screen';
 import { Section } from '../../ui/Section';
 import { T } from '../../ui/Text';
+import { useAction } from '../../ui/useAction';
 import { radius, space, STAGGER_MS } from '../../ui/theme';
 import { useTheme, type ThemeMode } from '../../ui/ThemeProvider';
 
-const DAY = 86_400_000;
-
 export default function You() {
   const t = useT();
-  const { c, lang } = useTheme();
+  const { c } = useTheme();
   const profile = useProfile();
   const { reviews, log, settings } = useReviewData();
   const decks = useDecks();
-  const [now] = useState(() => Date.now());
+  // Refreshed every minute, so "today" is still today when the app stays open past midnight.
+  const now = useNow();
 
   const stats = useMemo(() => {
     const keys = decks.flatMap((d) => d.cards.map((card) => `${d.groupId}/${card.id}`));
@@ -51,7 +51,7 @@ export default function You() {
       <View style={styles.header}>
         <Avatar name={profile.name} color={profile.color} size={52} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T variant="title" numberOfLines={1}>
+          <T variant="title" numberOfLines={1} accessibilityRole="header">
             {profile.name}
           </T>
           <T variant="caption" tone="muted">
@@ -64,10 +64,10 @@ export default function You() {
         {[
           { label: t.streak, value: String(stats.streak) },
           { label: t.reviewsToday, value: String(stats.today) },
-          { label: t.retention, value: stats.retention == null ? '—' : percent(stats.retention, lang) },
+          { label: t.retention, value: stats.retention == null ? '—' : percent(stats.retention) },
           { label: t.totalCards, value: String(stats.total) },
         ].map((s, i) => (
-          <Animated.View key={s.label} entering={FadeInDown.springify().damping(18).delay(i * STAGGER_MS)} style={[styles.tile, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <Animated.View key={s.label} accessible accessibilityLabel={`${s.label}: ${s.value}`} entering={FadeInDown.springify().damping(18).delay(i * STAGGER_MS)} style={[styles.tile, { backgroundColor: c.surface, borderColor: c.border }]}>
             <T variant="title" style={{ fontVariant: ['tabular-nums'] }}>
               {s.value}
             </T>
@@ -112,12 +112,14 @@ export default function You() {
 
 function Heatmap({ days }: { days: { day: number; count: number }[] }) {
   const { c } = useTheme();
+  const t = useT();
   const max = Math.max(1, ...days.map((d) => d.count));
+  const total = days.reduce((n, d) => n + d.count, 0);
   // Columns are weeks, rows are weekdays, newest week last.
   const weeks: { day: number; count: number }[][] = [];
   for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
   return (
-    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]} accessibilityLabel={`${days.reduce((n, d) => n + d.count, 0)} reviews`}>
+    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]} accessible accessibilityRole="image" accessibilityLabel={t.reviewsIn12Weeks(total)}>
       <View style={styles.heat}>
         {weeks.map((w, wi) => (
           <View key={wi} style={styles.heatCol}>
@@ -136,26 +138,32 @@ function Heatmap({ days }: { days: { day: number; count: number }[] }) {
           </View>
         ))}
       </View>
+      <T variant="caption" tone="muted" style={{ marginTop: space.md }}>
+        {t.reviewsIn12Weeks(total)}
+      </T>
     </View>
   );
 }
 
 function Forecast({ values, now }: { values: number[]; now: number }) {
   const { c, lang } = useTheme();
+  const t = useT();
   const max = Math.max(1, ...values);
-  const fmt = new Intl.DateTimeFormat(lang, { weekday: 'narrow' });
+  const today = new Date(now);
+  // Built from the calendar date: adding 24 hours lands on the wrong day when the clocks change.
+  const dayAt = (i: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i, 12).getTime();
   return (
     <View style={[styles.card, styles.bars, { backgroundColor: c.surface, borderColor: c.border }]}>
       {values.map((v, i) => (
-        <View key={i} style={styles.barCol}>
-          <T variant="micro" tone="muted">
+        <View key={i} accessible accessibilityLabel={`${weekday(dayAt(i), lang, 'long')}: ${t.cardsCount(v)}`} style={styles.barCol}>
+          <T variant="micro" tone="muted" align="center">
             {v || ''}
           </T>
-          <View style={[styles.barTrack]}>
+          <View style={styles.barTrack}>
             <View style={[styles.bar, { height: `${Math.max(4, (v / max) * 100)}%`, backgroundColor: v ? c.accent : c.sunken }]} />
           </View>
-          <T variant="micro" tone={i === 0 ? 'accent' : 'faint'}>
-            {fmt.format(now + i * DAY)}
+          <T variant="micro" align="center" tone={i === 0 ? 'accent' : 'faint'}>
+            {weekday(dayAt(i), lang)}
           </T>
         </View>
       ))}
@@ -180,7 +188,7 @@ function MaturityBar({ m }: { m: { new: number; learning: number; young: number;
       </View>
       <View style={styles.legend}>
         {parts.map((p) => (
-          <View key={p.label} style={styles.legendItem}>
+          <View key={p.label} accessible accessibilityLabel={`${p.label}: ${p.value}`} style={styles.legendItem}>
             <View style={[styles.dot, { backgroundColor: p.color }]} />
             <T variant="caption" tone="muted">
               {p.label}
@@ -195,21 +203,21 @@ function MaturityBar({ m }: { m: { new: number; learning: number; young: number;
   );
 }
 
-function Segmented<V extends string>({ value, options, onChange }: { value: V; options: { value: V; label: string }[]; onChange: (v: V, e: GestureResponderEvent) => void }) {
+function Segmented<V extends string>({ label, value, options, onChange }: { label: string; value: V; options: { value: V; label: string }[]; onChange: (v: V, e: GestureResponderEvent) => void }) {
   const { c } = useTheme();
   return (
-    <View style={[styles.segment, { backgroundColor: c.sunken }]} accessibilityRole="radiogroup">
+    <View style={[styles.segment, { backgroundColor: c.sunken }]} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map((o) => {
         const on = o.value === value;
         return (
           <PressableScale
             key={o.value}
             accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
+            accessibilityState={{ checked: on }}
             onPress={(e) => onChange(o.value, e)}
             style={[styles.segItem, on ? { backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 } : null]}
           >
-            <T variant="caption" weight={600} tone={on ? 'text' : 'muted'}>
+            <T variant="caption" weight={600} align="center" tone={on ? 'text' : 'muted'}>
               {o.label}
             </T>
           </PressableScale>
@@ -223,25 +231,19 @@ function Settings({ settings }: { settings: { newPerDay: number; desiredRetentio
   const t = useT();
   const { c, mode, setMode, lang } = useTheme();
   const profile = useProfile();
-  const input = useInputStyle();
   const toast = useToast();
-  const [name, setName] = useState(profile.name);
-  const commitName = () => {
-    const v = name.trim();
-    if (!v || v === profile.name) return;
-    const store = getStore();
-    updateProfile(store.personal, { name: v });
-    store.profile = { ...store.profile, name: v };
-    store.syncMemberships();
-  };
+  const [, run] = useAction();
   const personal = getStore().personal;
+  const [minNew, maxNew] = SETTINGS_LIMITS.newPerDay;
+  const [minRetention, maxRetention] = SETTINGS_LIMITS.desiredRetention;
   return (
     <>
       <Section title={t.profile}>
         <T variant="caption" tone="muted" style={{ marginBottom: space.sm }}>
           {t.yourName}
         </T>
-        <TextInput value={name} onChangeText={setName} onEndEditing={commitName} onBlur={commitName} onSubmitEditing={commitName} maxLength={40} style={input} accessibilityLabel={t.yourName} />
+        {/* Starts again when the name changes elsewhere (restored profile, another device), or it would write the old one back. */}
+        <NameField key={profile.name} name={profile.name} />
       </Section>
       <Section title={t.recoveryTitle}>
         <T tone="muted" style={{ marginBottom: space.md }}>
@@ -252,16 +254,19 @@ function Settings({ settings }: { settings: { newPerDay: number; desiredRetentio
             label={t.copyRecovery}
             kind="secondary"
             icon={<KeyRound size={17} color={c.text} />}
-            onPress={async () => {
-              await Clipboard.setStringAsync(getStore().recoveryLink());
-              toast(t.copied);
-            }}
+            onPress={() =>
+              run(async () => {
+                await Clipboard.setStringAsync(getStore().recoveryLink());
+                toast(t.copied);
+              })
+            }
           />
           <Button label={t.restoreTitle} kind="ghost" onPress={() => router.push('/restore')} />
         </View>
       </Section>
       <Section title={t.appearance}>
         <Segmented<ThemeMode>
+          label={t.appearance}
           value={mode}
           options={[
             { value: 'system', label: t.themeSystem },
@@ -275,6 +280,7 @@ function Settings({ settings }: { settings: { newPerDay: number; desiredRetentio
           {t.language}
         </T>
         <Segmented<'en' | 'ar'>
+          label={t.language}
           value={lang}
           options={[
             { value: 'en', label: 'English' },
@@ -286,14 +292,15 @@ function Settings({ settings }: { settings: { newPerDay: number; desiredRetentio
       <Section title={t.study}>
         <View style={[styles.rowSetting, { backgroundColor: c.surface, borderColor: c.border }]}>
           <T style={{ flex: 1 }}>{t.newPerDay}</T>
-          <Stepper value={settings.newPerDay} min={0} max={200} step={5} onChange={(v) => updateSettings(personal, { newPerDay: v })} />
+          <Stepper label={t.newPerDay} value={settings.newPerDay} min={minNew} max={maxNew} step={5} onChange={(v) => updateSettings(personal, { newPerDay: v })} />
         </View>
         <View style={[styles.rowSetting, { backgroundColor: c.surface, borderColor: c.border, marginTop: space.sm }]}>
           <T style={{ flex: 1 }}>{t.targetRetention}</T>
           <Stepper
+            label={t.targetRetention}
             value={Math.round(settings.desiredRetention * 100)}
-            min={70}
-            max={97}
+            min={Math.round(minRetention * 100)}
+            max={Math.round(maxRetention * 100)}
             step={1}
             format={(v) => `${v}%`}
             onChange={(v) => updateSettings(personal, { desiredRetention: v / 100 })}
@@ -304,20 +311,51 @@ function Settings({ settings }: { settings: { newPerDay: number; desiredRetentio
   );
 }
 
-function Stepper({ value, min, max, step, onChange, format }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; format?: (v: number) => string }) {
+function NameField({ name }: { name: string }) {
+  const t = useT();
+  const input = useInputStyle();
+  const [value, setValue] = useState(name);
+  const commit = () => {
+    const next = value.trim();
+    // No name is not an option: show the current one again.
+    if (!next) return setValue(name);
+    if (next === name) return;
+    const store = getStore();
+    updateProfile(store.personal, { name: next });
+    store.profile = { ...store.profile, name: next };
+    store.syncMemberships();
+  };
+  return (
+    <TextInput
+      value={value}
+      onChangeText={setValue}
+      // Enter and tapping away both end here.
+      onBlur={commit}
+      returnKeyType="done"
+      autoComplete="name"
+      maxLength={40}
+      style={input}
+      accessibilityLabel={t.yourName}
+    />
+  );
+}
+
+function Stepper({ label, value, min, max, step, onChange, format }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; format?: (v: number) => string }) {
   const { c } = useTheme();
-  const btn = (label: string, icon: React.ReactNode, next: number, disabled: boolean) => (
-    <PressableScale accessibilityLabel={label} disabled={disabled} onPress={() => onChange(next)} style={[styles.stepBtn, { backgroundColor: c.sunken }]}>
+  const t = useT();
+  const shown = format ? format(value) : String(value);
+  const btn = (action: string, icon: React.ReactNode, next: number, disabled: boolean) => (
+    <PressableScale accessibilityLabel={`${action}: ${label} (${shown})`} hitSlop={4} disabled={disabled} accessibilityState={{ disabled }} onPress={() => onChange(next)} style={[styles.stepBtn, { backgroundColor: c.sunken }]}>
       {icon}
     </PressableScale>
   );
   return (
     <View style={styles.stepper}>
-      {btn('Decrease', <Minus size={16} color={c.text} />, Math.max(min, value - step), value <= min)}
-      <T weight={600} style={{ minWidth: 44, textAlign: 'center', fontVariant: ['tabular-nums'] }}>
-        {format ? format(value) : value}
+      {btn(t.decrease, <Minus size={16} color={c.text} />, Math.max(min, value - step), value <= min)}
+      <T weight={600} align="center" accessibilityLiveRegion="polite" style={{ minWidth: 44, fontVariant: ['tabular-nums'] }}>
+        {shown}
       </T>
-      {btn('Increase', <Plus size={16} color={c.text} />, Math.min(max, value + step), value >= max)}
+      {btn(t.increase, <Plus size={16} color={c.text} />, Math.min(max, value + step), value >= max)}
     </View>
   );
 }
@@ -327,9 +365,10 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tile: { flexBasis: '47%', flexGrow: 1, padding: space.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   card: { padding: space.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
-  heat: { flexDirection: 'row', gap: 3, justifyContent: 'space-between' },
-  heatCol: { flex: 1, gap: 3, alignItems: 'center' },
-  heatCell: { width: '100%', aspectRatio: 1, borderRadius: 4, maxWidth: 20 },
+  heat: { flexDirection: 'row', gap: 3 },
+  // Grows with the phone's width, then stops: on a wide screen the weeks stay together.
+  heatCol: { flex: 1, maxWidth: 24, gap: 3 },
+  heatCell: { width: '100%', aspectRatio: 1, borderRadius: 4 },
   bars: { flexDirection: 'row', gap: space.sm, height: 150 },
   barCol: { flex: 1, alignItems: 'center', gap: 4 },
   barTrack: { flex: 1, width: '100%', maxWidth: 28, justifyContent: 'flex-end' },
@@ -339,9 +378,9 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   segment: { flexDirection: 'row', padding: 4, borderRadius: radius.md, gap: 4 },
-  segItem: { flex: 1, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  rowSetting: { flexDirection: 'row', alignItems: 'center', paddingStart: space.lg, paddingEnd: space.sm, height: 56, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
+  segItem: { flex: 1, minHeight: 40, paddingVertical: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  rowSetting: { flexDirection: 'row', alignItems: 'center', paddingStart: space.lg, paddingEnd: space.sm, paddingVertical: space.sm, minHeight: 56, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  stepBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  stepBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   about: { flexDirection: 'row', gap: space.md, padding: space.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, alignItems: 'flex-start' },
 });

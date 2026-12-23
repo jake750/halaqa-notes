@@ -3,10 +3,13 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ArrowRight, Link2, Plus } from '../../ui/icons';
-import { useCards, useGroupInfo, useGroupRefs, useMembers, useAllNotes, useNotes, usePresence, useProfile, useQueue } from '../../data/hooks';
+import { useAllNotes, useDecks, useGroupInfo, useGroupRefs, useMembers, useNotes, useNow, usePresence, useProfile, useQueue, type NoteSummary } from '../../data/hooks';
 import { useT } from '../../lib/i18n';
+import { firstName } from '../../lib/format';
 import { NewGroupSheet, JoinGroupSheet } from '../../features/GroupSheets';
 import { AvatarStack } from '../../ui/Avatar';
+import { Button } from '../../ui/Button';
+import { EmptyState } from '../../ui/EmptyState';
 import { GroupTile } from '../../ui/GroupTile';
 import { NoteRow } from '../../ui/NoteRow';
 import { PressableScale } from '../../ui/Pressable';
@@ -14,11 +17,13 @@ import { Screen, TAB_BAR_SPACE } from '../../ui/Screen';
 import { Section } from '../../ui/Section';
 import { SyncPill } from '../../ui/SyncPill';
 import { T } from '../../ui/Text';
+import { RoundButton } from '../../ui/TopBar';
 import { radius, space, STAGGER_MS } from '../../ui/theme';
 import { useTheme } from '../../ui/ThemeProvider';
 
 import type { GroupRef } from '@halaqa/core';
 
+const RECENT = 6;
 const enter = (i: number) => FadeInDown.springify().damping(18).delay(Math.min(i, 8) * STAGGER_MS);
 
 export default function Home() {
@@ -28,21 +33,20 @@ export default function Home() {
   const groups = useGroupRefs();
   const notes = useAllNotes();
   const { queue } = useQueue();
-  const [newOpen, setNewOpen] = useState(false);
-  const [joinOpen, setJoinOpen] = useState(false);
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? t.greetingMorning : hour < 18 ? t.greetingAfternoon : t.greetingEvening;
-  const first = profile.name.split(' ')[0];
+  const [sheet, setSheet] = useState<'new' | 'join' | null>(null);
+  const hour = new Date(useNow()).getHours();
+  const greeting = hour >= 5 && hour < 12 ? t.greetingMorning : hour >= 12 && hour < 18 ? t.greetingAfternoon : t.greetingEvening;
+  const due = queue.length;
 
   return (
     <Screen bottomInset={TAB_BAR_SPACE}>
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <T variant="caption" tone="muted">
             {greeting}
           </T>
-          <T variant="display" numberOfLines={1}>
-            {first}
+          <T variant="display" numberOfLines={1} accessibilityRole="header">
+            {firstName(profile.name)}
           </T>
         </View>
         <SyncPill />
@@ -51,19 +55,19 @@ export default function Home() {
       <Animated.View entering={enter(0)}>
         <PressableScale
           scaleTo={0.98}
-          onPress={() => router.push(queue.length ? '/session' : '/review')}
-          accessibilityLabel={t.dueToday(queue.length)}
-          style={[styles.today, { backgroundColor: queue.length ? c.accent : c.surface, borderColor: c.border }]}
+          onPress={() => (due ? router.push('/session') : router.navigate('/review'))}
+          accessibilityLabel={`${t.dueToday(due)}. ${due ? t.startReview : t.dueTodaySub(0)}`}
+          style={[styles.today, { backgroundColor: due ? c.accent : c.surface, borderColor: c.border }]}
         >
-          <View style={{ flex: 1 }}>
-            <T variant="title" style={{ color: queue.length ? c.accentText : c.text }}>
-              {t.dueToday(queue.length)}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T variant="title" style={{ color: due ? c.accentText : c.text }}>
+              {t.dueToday(due)}
             </T>
-            <T variant="caption" style={{ color: queue.length ? c.accentText : c.muted, opacity: queue.length ? 0.85 : 1, marginTop: 4 }}>
-              {t.dueTodaySub(queue.length)}
+            <T variant="caption" style={{ color: due ? c.accentText : c.muted, opacity: due ? 0.88 : 1, marginTop: 4 }}>
+              {t.dueTodaySub(due)}
             </T>
           </View>
-          {queue.length ? (
+          {due ? (
             <View style={[styles.go, { backgroundColor: c.accentText }]}>
               <ArrowRight size={20} color={c.accent} style={rtl ? { transform: [{ scaleX: -1 }] } : undefined} />
             </View>
@@ -74,51 +78,52 @@ export default function Home() {
       <Section
         title={t.yourGroups}
         action={
-          <View style={styles.actions}>
-            <IconButton label={t.joinGroup} onPress={() => setJoinOpen(true)} icon={<Link2 size={18} color={c.text} />} />
-            <IconButton label={t.newGroup} onPress={() => setNewOpen(true)} icon={<Plus size={19} color={c.text} />} />
-          </View>
+          groups.length > 0 ? (
+            <View style={styles.actions}>
+              <RoundButton label={t.joinGroup} onPress={() => setSheet('join')} icon={<Link2 size={18} color={c.text} />} />
+              <RoundButton label={t.newGroup} onPress={() => setSheet('new')} icon={<Plus size={19} color={c.text} />} />
+            </View>
+          ) : null
         }
       >
-        <View style={styles.list}>
-          {groups.map((g, i) => (
-            <Animated.View key={g.id} entering={enter(i + 1)}>
-              <GroupCard group={g} />
-            </Animated.View>
-          ))}
-        </View>
+        {groups.length === 0 ? (
+          <EmptyState title={t.noGroups} body={t.noGroupsSub}>
+            <Button label={t.newGroup} onPress={() => setSheet('new')} icon={<Plus size={18} color={c.accentText} />} />
+            <Button label={t.joinGroup} kind="secondary" onPress={() => setSheet('join')} icon={<Link2 size={17} color={c.text} />} />
+          </EmptyState>
+        ) : (
+          <View style={styles.list}>
+            {groups.map((g, i) => (
+              <Animated.View key={g.id} entering={enter(i + 1)}>
+                <GroupCard group={g} />
+              </Animated.View>
+            ))}
+          </View>
+        )}
       </Section>
 
       {notes.length > 0 ? (
         <Section title={t.recentNotes}>
           <View style={styles.list}>
-            {notes.slice(0, 6).map((n, i) => (
+            {notes.slice(0, RECENT).map((n, i) => (
               <Animated.View key={`${n.groupId}/${n.id}`} entering={enter(i + groups.length + 1)}>
-                <NoteRow note={n} showGroup={groups.length > 1} />
+                <RecentNote note={n} showGroup={groups.length > 1} />
               </Animated.View>
             ))}
           </View>
         </Section>
       ) : null}
 
-      <NewGroupSheet open={newOpen} onClose={() => setNewOpen(false)} />
-      <JoinGroupSheet open={joinOpen} onClose={() => setJoinOpen(false)} />
+      <NewGroupSheet open={sheet === 'new'} onClose={() => setSheet(null)} />
+      <JoinGroupSheet open={sheet === 'join'} onClose={() => setSheet(null)} />
     </Screen>
   );
 }
 
-function IconButton({ label, icon, onPress }: { label: string; icon: React.ReactNode; onPress: () => void }) {
-  const { c } = useTheme();
-  return (
-    <PressableScale
-      onPress={onPress}
-      accessibilityLabel={label}
-      hitSlop={6}
-      style={[styles.iconBtn, { backgroundColor: c.surface, borderColor: c.border }]}
-    >
-      {icon}
-    </PressableScale>
-  );
+/** A note with the faces of whoever is in it right now, like in its group. */
+function RecentNote({ note, showGroup }: { note: NoteSummary; showGroup: boolean }) {
+  const here = usePresence(note.groupId);
+  return <NoteRow note={note} showGroup={showGroup} here={here.filter((h) => h.noteId === note.id)} />;
 }
 
 function GroupCard({ group }: { group: GroupRef }) {
@@ -126,14 +131,16 @@ function GroupCard({ group }: { group: GroupRef }) {
   const { c } = useTheme();
   const info = useGroupInfo(group.id);
   const notes = useNotes(group.id).length;
-  const cards = useCards(group.id).length;
+  // Decks leave out the cards of trashed notes, so "no notes" never comes with "4 cards".
+  const cards = useDecks().find((d) => d.groupId === group.id)?.cards.length ?? 0;
   const members = useMembers(group.id).length;
   const here = usePresence(group.id);
   const name = info?.name || group.name;
+  const detail = info?.loaded ? `${t.notesCount(notes)} · ${t.cardsCount(cards)} · ${t.members(Math.max(1, members))}` : t.joining;
   return (
     <PressableScale
       scaleTo={0.98}
-      accessibilityLabel={name}
+      accessibilityLabel={[name, detail.replaceAll(' · ', ', '), here.length > 0 ? t.hereNow(here.map((h) => h.user.name).join(', ')) : ''].filter(Boolean).join('. ')}
       onPress={() => router.push({ pathname: '/group/[groupId]', params: { groupId: group.id } })}
       style={[styles.group, { backgroundColor: c.surface, borderColor: c.border }]}
     >
@@ -143,7 +150,7 @@ function GroupCard({ group }: { group: GroupRef }) {
           {name}
         </T>
         <T variant="caption" tone="muted" numberOfLines={1}>
-          {info ? `${t.notesCount(notes)} · ${t.cardsCount(cards)} · ${t.members(Math.max(1, members))}` : t.joining}
+          {detail}
         </T>
       </View>
       {here.length > 0 ? <AvatarStack people={here.map((h) => h.user)} size={24} max={3} /> : null}
@@ -164,7 +171,6 @@ const styles = StyleSheet.create({
   },
   go: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', gap: space.sm },
-  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   list: { gap: space.sm },
   group: {
     flexDirection: 'row',
@@ -176,4 +182,3 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
 });
-

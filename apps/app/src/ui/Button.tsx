@@ -13,7 +13,7 @@ interface Props extends PressProps {
   size?: 'md' | 'lg';
 }
 
-export function Button({ label, kind = 'primary', icon, loading, size = 'md', style, ...rest }: Props) {
+export function Button({ label, kind = 'primary', icon, loading, size = 'md', style, disabled, ...rest }: Props) {
   const { c } = useTheme();
   const bg = { primary: c.accent, secondary: c.surface, ghost: 'transparent', danger: c.dangerSoft }[kind];
   const fg = { primary: c.accentText, secondary: c.text, ghost: c.accent, danger: c.danger }[kind];
@@ -21,9 +21,13 @@ export function Button({ label, kind = 'primary', icon, loading, size = 'md', st
     <PressableScale
       accessibilityLabel={label}
       {...rest}
+      // Working means not tappable, without fading as if it were unavailable.
+      disabled={disabled || loading}
+      dim={!!disabled && !loading}
+      accessibilityState={{ disabled: !!disabled || !!loading, busy: !!loading, ...rest.accessibilityState }}
       style={[
         styles.base,
-        { height: size === 'lg' ? 52 : 44, backgroundColor: bg },
+        { minHeight: size === 'lg' ? 52 : 44, backgroundColor: bg },
         kind === 'secondary' && { borderWidth: StyleSheet.hairlineWidth, borderColor: c.border },
         style,
       ]}
@@ -33,7 +37,7 @@ export function Button({ label, kind = 'primary', icon, loading, size = 'md', st
       ) : (
         <View style={styles.row}>
           {icon}
-          <T variant="callout" weight={600} style={{ color: fg }}>
+          <T variant="callout" weight={600} align="center" style={{ color: fg, flexShrink: 1 }}>
             {label}
           </T>
         </View>
@@ -43,6 +47,6 @@ export function Button({ label, kind = 'primary', icon, loading, size = 'md', st
 }
 
 const styles = StyleSheet.create({
-  base: { borderRadius: radius.md, paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center' },
+  base: { borderRadius: radius.md, paddingHorizontal: space.lg, paddingVertical: space.sm, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });

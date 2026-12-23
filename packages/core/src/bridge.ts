@@ -19,6 +19,8 @@ export interface EditorPalette {
   surface: string;
   border: string;
   accent: string;
+  /** Text on the accent colour. */
+  accentText: string;
   accentSoft: string;
   highlight: string;
 }
