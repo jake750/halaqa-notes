@@ -5,7 +5,8 @@ Local-first collaborative study notes. npm workspaces: `packages/core` (model, F
 ## Checks (same as CI)
 
 - `npm run typecheck`, `npm run lint` (zero warnings), `npm test` (the sync tests start `wrangler dev` themselves).
-- `src/data/hooks.ts` is `'use no memo'` on purpose: the React Compiler caches reads of the mutable store.
+- The React Compiler is on everywhere. Read the stores only through the hooks in `src/data/hooks.ts` (they return the same object until it changes); reading a mutable store during render gets memoised and goes stale.
+- After a change to the web app's files or `public/sw.js`, check it still opens with the web server stopped: the service worker saves the whole app after the first visit.
 
 ## Releases
 
