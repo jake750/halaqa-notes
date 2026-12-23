@@ -3,7 +3,9 @@ import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Layers, Play } from '../../ui/icons';
 import { useGroupInfo, useQueue, useReviewData, type DeckInfo } from '../../data/hooks';
+import { useNextUp } from '../../features/useNextUp';
 import { useT } from '../../lib/i18n';
+import { usePageTitle } from '../../lib/usePageTitle';
 import { Button } from '../../ui/Button';
 import { GroupTile } from '../../ui/GroupTile';
 import { PressableScale } from '../../ui/Pressable';
@@ -15,9 +17,11 @@ import { useTheme } from '../../ui/ThemeProvider';
 
 export default function ReviewTab() {
   const t = useT();
+  usePageTitle(t.reviewTitle);
   const { c } = useTheme();
   const { queue, decks } = useQueue();
   const { reviews } = useReviewData();
+  const nextUp = useNextUp();
   const fresh = queue.filter((q) => !q.state || q.state.reps === 0).length;
   const learning = queue.filter((q) => q.state && q.state.reps > 0 && (q.state.state === 1 || q.state.state === 3)).length;
   const due = queue.length - fresh - learning;
@@ -55,7 +59,7 @@ export default function ReviewTab() {
               {totalCards === 0 ? t.reviewEmpty : t.dueToday(0)}
             </T>
             <T tone="muted" align="center" style={{ marginTop: space.sm, maxWidth: 340 }}>
-              {totalCards === 0 ? t.reviewEmptySub : t.dueTodaySub(0)}
+              {totalCards === 0 ? t.reviewEmptySub : nextUp}
             </T>
           </>
         )}

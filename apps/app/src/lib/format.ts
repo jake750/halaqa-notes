@@ -69,6 +69,17 @@ export function fileSize(bytes: number, lang: Lang): string {
   return `${value}\u00A0${unit}`;
 }
 
+/** A wait in words, to follow "in" or «بعد»: "3 hours", «ساعتين». */
+export function waitingTime(ms: number, lang: Lang): string {
+  const ar = lang === 'ar';
+  const minutes = Math.max(1, Math.round(ms / MINUTE));
+  if (minutes < 60) return ar ? arCount(minutes, { one: 'دقيقة', two: 'دقيقتين', few: 'دقائق', many: 'دقيقة' }) : enCount(minutes, 'minute');
+  const hours = Math.round(ms / HOUR);
+  if (hours < 24) return ar ? arCount(hours, { one: 'ساعة', two: 'ساعتين', few: 'ساعات', many: 'ساعة' }) : enCount(hours, 'hour');
+  const days = Math.round(ms / DAY);
+  return ar ? arCount(days, { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يومًا', hundred: 'يوم' }) : enCount(days, 'day');
+}
+
 /** How long until a card comes back, as shown under a grade: "10m", "3d", «10 د», «3 أيام». */
 export function interval(ms: number, lang: Lang): string {
   const { value, unit } = intervalParts(ms);

@@ -8,7 +8,9 @@ import { createScheduler, recordReview, type Grade, type QueueItem, type ReviewL
 import { useNote, useQueue, useReviewData } from '../data/hooks';
 import { getStore } from '../data/store';
 import { interval } from '../lib/format';
+import { useNextUp } from '../features/useNextUp';
 import { useT } from '../lib/i18n';
+import { usePageTitle } from '../lib/usePageTitle';
 import { Button } from '../ui/Button';
 import { PressableScale } from '../ui/Pressable';
 import { T } from '../ui/Text';
@@ -20,10 +22,12 @@ const RELEARN_WINDOW = 20 * 60_000;
 
 export default function Session() {
   const t = useT();
+  usePageTitle(t.reviewTitle);
   const { c, rtl, lang } = useTheme();
   const insets = useSafeAreaInsets();
   const { queue: initial, decks } = useQueue();
   const { settings } = useReviewData();
+  const nextUp = useNextUp();
   const scheduler = useMemo(() => createScheduler({ desiredRetention: settings.desiredRetention, fuzz: true }), [settings.desiredRetention]);
   // Freeze the queue when the session starts so cards don't reshuffle under your thumb.
   const [queue, setQueue] = useState<QueueItem[]>(() => initial);
@@ -155,7 +159,7 @@ export default function Session() {
               {answered.size > 0 ? t.reviewDone : t.reviewEmpty}
             </T>
             <T tone="muted" align="center" style={{ marginTop: space.sm }}>
-              {answered.size > 0 ? t.reviewDoneSub(answered.size) : noCards ? t.reviewEmptySub : t.dueTodaySub(0)}
+              {answered.size > 0 ? `${t.reviewDoneSub(answered.size)} ${nextUp}` : noCards ? t.reviewEmptySub : nextUp}
             </T>
           </Animated.View>
           <Button label={t.done} size="lg" style={{ alignSelf: 'stretch', marginTop: space.xxl }} onPress={() => goBack()} />

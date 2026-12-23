@@ -5,6 +5,7 @@ import { parseRecovery, RestoreError } from '@halaqa/core';
 import { getStore } from '../data/store';
 import { recoveryFromRoute, scrubLocationHash } from '../lib/invite';
 import { useT } from '../lib/i18n';
+import { usePageTitle } from '../lib/usePageTitle';
 import { Button } from '../ui/Button';
 import { useInputStyle } from '../ui/Field';
 import { Logo } from '../ui/Logo';
@@ -18,6 +19,7 @@ import { useTheme } from '../ui/ThemeProvider';
 /** Opens a recovery link (…/restore#p=SECRET) or a pasted one: same profile, groups and reviews here. */
 export default function Restore() {
   const t = useT();
+  usePageTitle(t.restoreTitle);
   const { c } = useTheme();
   const toast = useToast();
   const input = useInputStyle();

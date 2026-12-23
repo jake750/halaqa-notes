@@ -1,12 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { createGroupDoc, createNote, listCards, listNotes, noteFragment } from '@halaqa/core';
+import { createGroupDoc, createNote, listCards, listNotes, noteFragment, type ReviewState } from '@halaqa/core';
 import { addSampleContent } from '../src/data/sample';
+import { pastedPictures } from '../src/editor/image-files';
 import { BLANK, draftFromSelection } from '../src/features/cards';
+import { nextUp, nextUpText } from '../src/features/nextUp';
 import { searchNotes } from '../src/features/search';
-
-vi.mock('expo-image-picker', () => ({}));
-vi.mock('expo-image-manipulator', () => ({ ImageManipulator: {}, SaveFormat: {} }));
+import { STRINGS } from '../src/lib/strings';
 
 const select = (context: string, text: string, nth = 0) => {
   let offset = -1;
@@ -77,9 +77,43 @@ describe('sample note', () => {
 
 describe('pictures', () => {
   it('fits the longest side, whichever it is', async () => {
-    const { fitWithin } = await import('../src/features/pickImage');
+    const { fitWithin } = await import('../src/lib/image-size');
     expect(fitWithin(800, 600)).toBeNull();
     expect(fitWithin(4000, 3000)).toEqual({ width: 1200 });
     expect(fitWithin(1080, 9000)).toEqual({ height: 1200 });
+  });
+});
+
+describe('what an empty review says', () => {
+  const NOW = new Date(2026, 5, 10, 20, 0).getTime();
+  const HOUR = 3_600_000;
+  const card = (id: string) => ({ id, noteId: 'n', front: 'q', back: 'a', quote: '', createdBy: 'a', createdAt: 0 });
+  const decks = [{ groupId: 'g', groupName: 'G', cards: [card('a'), card('b')] }];
+  const seen = (dueAt: number) => ({ reps: 3, state: 2, dueAt }) as ReviewState;
+  const say = (reviews: Record<string, ReviewState>, newPerDay = 20) => nextUp(decks, { reviews, settings: { newPerDay, desiredRetention: 0.9 } }, NOW);
+
+  it('gives the time when a card comes back later today', () => {
+    expect(say({ 'g/a': seen(NOW + 2 * HOUR), 'g/b': seen(NOW + 90 * HOUR) })).toEqual({ kind: 'later', in: 2 * HOUR });
+    expect(nextUpText({ kind: 'later', in: 2 * HOUR }, STRINGS.en, 'en')).toBe('The next card comes back in 2 hours.');
+    expect(nextUpText({ kind: 'later', in: 2 * HOUR }, STRINGS.ar, 'ar')).toBe('تعود البطاقة التالية بعد ساعتين.');
+  });
+  it('says new cards are waiting when the daily limit is what stopped them', () => {
+    expect(say({ 'g/a': seen(NOW + 90 * HOUR) })).toEqual({ kind: 'tomorrow' });
+    expect(say({ 'g/a': seen(NOW + 90 * HOUR) }, 0)).toEqual({ kind: 'off' });
+  });
+  it('gives the days when everything was seen', () => {
+    expect(say({ 'g/a': seen(NOW + 72 * HOUR), 'g/b': seen(NOW + 90 * HOUR) })).toEqual({ kind: 'later', in: 72 * HOUR });
+    expect(nextUp([], { reviews: {}, settings: { newPerDay: 20, desiredRetention: 0.9 } }, NOW)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('pasting', () => {
+  const data = (text: string, ...types: string[]) => ({ files: types.map((type) => ({ type, name: 'x' })) as unknown as FileList, getData: (kind: string) => (kind === 'text/plain' ? text : '') });
+
+  it('takes a copied picture, and the text when Word or Excel send a picture of it too', () => {
+    expect(pastedPictures(data('', 'image/png'))).toHaveLength(1);
+    expect(pastedPictures(data('A table', 'image/png'))).toHaveLength(0);
+    expect(pastedPictures(data('', 'application/pdf'))).toHaveLength(0);
+    expect(pastedPictures(null)).toHaveLength(0);
   });
 });

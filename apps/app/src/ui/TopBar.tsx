@@ -31,25 +31,25 @@ export function BackButton({ fallback = '/' }: { fallback?: string }) {
   );
 }
 
-export function RoundButton({ label, icon, onPress, active }: { label: string; icon: ReactNode; onPress: () => void; active?: boolean }) {
+export function RoundButton({ label, icon, onPress }: { label: string; icon: ReactNode; onPress: () => void }) {
   const { c } = useTheme();
   return (
     <PressableScale
       accessibilityLabel={label}
       hitSlop={6}
       onPress={onPress}
-      style={[styles.round, { backgroundColor: active ? c.accentSoft : c.surface, borderColor: c.border }]}
+      style={[styles.round, { backgroundColor: c.surface, borderColor: c.border }]}
     >
       {icon}
     </PressableScale>
   );
 }
 
-export function TopBar({ title, right, fallback, padTop = true }: { title?: string; right?: ReactNode; fallback?: string; padTop?: boolean }) {
+export function TopBar({ title, right, fallback }: { title?: string; right?: ReactNode; fallback?: string }) {
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
   return (
-    <View style={[styles.bar, { paddingTop: padTop ? insets.top + space.sm : space.sm, backgroundColor: c.bg }]}>
+    <View style={[styles.bar, { paddingTop: insets.top + space.sm, backgroundColor: c.bg }]}>
       <BackButton fallback={fallback} />
       <View style={styles.titleWrap}>
         {title ? (

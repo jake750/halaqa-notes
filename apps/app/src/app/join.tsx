@@ -6,6 +6,7 @@ import { useProfile, useSession } from '../data/hooks';
 import { getStore } from '../data/store';
 import { inviteFromRoute, scrubLocationHash } from '../lib/invite';
 import { useT } from '../lib/i18n';
+import { usePageTitle } from '../lib/usePageTitle';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { GroupTile } from '../ui/GroupTile';
@@ -18,6 +19,7 @@ import { space } from '../ui/theme';
 /** Opens invite links: https://…/join#k=SECRET&n=NAME on the web and as an Android App Link. */
 export default function Join() {
   const t = useT();
+  usePageTitle(t.joinTitle);
   const params = useLocalSearchParams();
   const profile = useProfile();
   const [invite] = useState<Invite | null>(() =>

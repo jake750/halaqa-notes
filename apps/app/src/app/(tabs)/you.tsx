@@ -9,6 +9,7 @@ import { useDecks, useNow, useProfile, useReviewData } from '../../data/hooks';
 import { setSetting } from '../../data/settings';
 import { getStore } from '../../data/store';
 import { useT } from '../../lib/i18n';
+import { usePageTitle } from '../../lib/usePageTitle';
 import { percent, weekday } from '../../lib/format';
 import { useInputStyle } from '../../ui/Field';
 import { Avatar } from '../../ui/Avatar';
@@ -25,6 +26,7 @@ import { useTheme, type ThemeMode } from '../../ui/ThemeProvider';
 
 export default function You() {
   const t = useT();
+  usePageTitle(t.tabYou);
   const { c } = useTheme();
   const profile = useProfile();
   const { reviews, log, settings } = useReviewData();

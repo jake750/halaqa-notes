@@ -10,6 +10,7 @@ import { GroupMenu, InviteSheet } from '../../features/GroupMenu';
 import { searchNotes } from '../../features/search';
 import { TrashSheet } from '../../features/TrashSheet';
 import { useT } from '../../lib/i18n';
+import { usePageTitle } from '../../lib/usePageTitle';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
@@ -37,6 +38,7 @@ export default function GroupScreen() {
   const insets = useSafeAreaInsets();
   const session = useSession(groupId);
   const info = useGroupInfo(groupId);
+  usePageTitle(info?.name);
   const notes = useGroupNotes(groupId);
   const members = useMembers(groupId);
   const here = usePresence(groupId);

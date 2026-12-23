@@ -16,8 +16,11 @@ import { useToast } from '../ui/Toast';
 
 /** A long-lived note collects hundreds of versions; show this many at a time. */
 const PAGE = 30;
-/** Ten lines tell a version apart from the others; the rest is a tap away. */
+/** A few lines tell a version apart from the others; the rest is a tap away. */
 const PREVIEW_LINES = 12;
+
+/** Would it be cut on a phone? About 45 letters fit on a line there. */
+const isLong = (text: string) => text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 45)), 0) > PREVIEW_LINES;
 
 /** Labels are stored in English in the shared document and worded here. */
 function labelText(label: string, t: Strings): string {
@@ -32,6 +35,8 @@ export function HistorySheet({ open, onClose, groupId, noteId }: { open: boolean
   const [selected, setSelected] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [limit, setLimit] = useState(PAGE);
+  /** The opened version is shown to its end, not only its first lines. */
+  const [whole, setWhole] = useState(false);
   const session = useSession(groupId);
   const profile = useProfile();
   const now = useNow();
@@ -98,6 +103,7 @@ export function HistorySheet({ open, onClose, groupId, noteId }: { open: boolean
                   scaleTo={0.98}
                   onPress={() => {
                     setConfirm(false);
+                    setWhole(false);
                     setSelected(isSel ? null : v.id);
                   }}
                   accessibilityState={{ expanded: isSel }}
@@ -118,9 +124,12 @@ export function HistorySheet({ open, onClose, groupId, noteId }: { open: boolean
                 </PressableScale>
                 {isSel ? (
                   <Animated.View entering={FadeIn.duration(200)} style={[styles.preview, { backgroundColor: c.sunken, borderColor: c.border }]}>
-                    <T variant="caption" tone={preview === null ? 'warn' : 'text'} style={{ lineHeight: 20 }} numberOfLines={PREVIEW_LINES}>
+                    <T variant="caption" tone={preview === null ? 'warn' : 'text'} selectable style={{ lineHeight: 20 }} numberOfLines={whole ? undefined : PREVIEW_LINES}>
                       {preview === null ? t.versionGone : preview || '—'}
                     </T>
+                    {preview && isLong(preview) ? (
+                      <Button label={whole ? t.showLess : t.showAll} kind="ghost" style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} onPress={() => setWhole(!whole)} />
+                    ) : null}
                     {preview === null ? null : confirm ? (
                       <View style={{ marginTop: space.md }}>
                         <T variant="caption" tone="muted" style={{ marginBottom: space.sm }}>

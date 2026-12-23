@@ -8,6 +8,7 @@ import { getStore } from '../data/store';
 import { useProfile } from '../data/hooks';
 import { setSetting } from '../data/settings';
 import { useT } from '../lib/i18n';
+import { usePageTitle } from '../lib/usePageTitle';
 import { useInputStyle } from '../ui/Field';
 import { Logo } from '../ui/Logo';
 import { Button } from '../ui/Button';
@@ -20,6 +21,7 @@ import { useAction } from '../ui/useAction';
 
 export default function Welcome() {
   const t = useT();
+  usePageTitle();
   const { c, lang } = useTheme();
   const profile = useProfile();
   const input = useInputStyle();

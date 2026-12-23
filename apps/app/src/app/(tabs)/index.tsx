@@ -4,7 +4,9 @@ import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ArrowLeft, ArrowRight, Link2, Plus } from '../../ui/icons';
 import { useAllNotes, useDecks, useGroupInfo, useGroupRefs, useMembers, useNotes, useNow, usePresence, useProfile, useQueue, type NoteSummary } from '../../data/hooks';
+import { useNextUp } from '../../features/useNextUp';
 import { useT } from '../../lib/i18n';
+import { usePageTitle } from '../../lib/usePageTitle';
 import { firstName } from '../../lib/format';
 import { NewGroupSheet, JoinGroupSheet } from '../../features/GroupSheets';
 import { AvatarStack } from '../../ui/Avatar';
@@ -28,11 +30,13 @@ const enter = (i: number) => FadeInDown.springify().damping(18).delay(Math.min(i
 
 export default function Home() {
   const t = useT();
+  usePageTitle();
   const { c, rtl } = useTheme();
   const profile = useProfile();
   const groups = useGroupRefs();
   const notes = useAllNotes();
   const { queue } = useQueue();
+  const nextUp = useNextUp();
   const [sheet, setSheet] = useState<'new' | 'join' | null>(null);
   const hour = new Date(useNow()).getHours();
   const greeting = hour >= 5 && hour < 12 ? t.greetingMorning : hour >= 12 && hour < 18 ? t.greetingAfternoon : t.greetingEvening;
@@ -56,7 +60,7 @@ export default function Home() {
         <PressableScale
           scaleTo={0.98}
           onPress={() => (due ? router.push('/session') : router.navigate('/review'))}
-          accessibilityLabel={`${t.dueToday(due)}. ${due ? t.startReview : t.dueTodaySub(0)}`}
+          accessibilityLabel={`${t.dueToday(due)}. ${due ? t.startReview : nextUp}`}
           style={[styles.today, { backgroundColor: due ? c.accent : c.surface, borderColor: c.border }]}
         >
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -64,7 +68,7 @@ export default function Home() {
               {t.dueToday(due)}
             </T>
             <T variant="caption" style={{ color: due ? c.accentText : c.muted, opacity: due ? 0.88 : 1, marginTop: 4 }}>
-              {t.dueTodaySub(due)}
+              {due ? t.dueTodaySub(due) : nextUp}
             </T>
           </View>
           {due ? (

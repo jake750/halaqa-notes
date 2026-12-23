@@ -33,7 +33,9 @@ import { useDOMImperativeHandle, type DOMImperativeFactory } from 'expo/dom';
 import type { EditorPalette, EditorUser, SelectionInfo } from '@halaqa/core/bridge';
 import { fromBase64, inkOn, toBase64 } from '@halaqa/core/bridge';
 import { blockDirections, safeImage, selectionInfo } from './logic';
+import { imageFiles } from './image-files';
 import { KATEX, MathPanel, type MathEdit } from './MathPanel';
+import { Outbox } from './outbox';
 import { TitleField } from './TitleField';
 import { Toolbar } from './Toolbar';
 
@@ -59,6 +61,8 @@ interface Props {
   onCursor: (cursor: string | null) => Promise<void>;
   onMakeCard: (selection: SelectionInfo) => Promise<void>;
   onRequestImage: () => Promise<void>;
+  /** A pasted or dropped picture could not be read. */
+  onImageFailed: () => Promise<void>;
   dom?: import('expo/dom').DOMProps;
 }
 
@@ -149,17 +153,35 @@ export default function NoteEditor(props: Props) {
     return { doc: d, awareness: new Awareness(d) };
   }, []);
 
+  const outbox = useRef<Outbox | null>(null);
+  // In a layout effect, so what is waiting goes out before the note screen says goodbye to the note.
+  useLayoutEffect(() => {
+    const box = new Outbox({
+      update: (update) => void callbacks.current.onLocalUpdate(toBase64(update)),
+      caret: (caret) => void callbacks.current.onCursor(caret),
+    });
+    outbox.current = box;
+    const flush = () => box.flush();
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', flush);
+      flush();
+    };
+  }, []);
+
   useEffect(() => {
     const onUpdate = (update: Uint8Array, origin: unknown) => {
       if (origin === 'native') return;
-      void callbacks.current.onLocalUpdate(toBase64(update));
+      outbox.current?.addUpdate(update);
     };
     doc.on('update', onUpdate);
     const onAwareness = ({ added, updated }: { added: number[]; updated: number[] }, origin: unknown) => {
       if (origin === 'native') return;
       if (![...added, ...updated].includes(doc.clientID)) return;
       const cursor = (awareness.getLocalState() as { cursor?: unknown } | null)?.cursor;
-      void callbacks.current.onCursor(cursor ? JSON.stringify(cursor) : null);
+      outbox.current?.setCaret(cursor ? JSON.stringify(cursor) : null);
     };
     awareness.on('update', onAwareness);
     void callbacks.current.onReady(toBase64(Y.encodeStateVector(doc)));
@@ -218,6 +240,9 @@ export default function NoteEditor(props: Props) {
         TaskList,
         TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => node.textContent || strings.tools.task } }),
         NoteImage.configure({ allowBase64: true }),
+        // Runs later, on a paste or a drop.
+        // eslint-disable-next-line react-hooks/refs
+        imageFiles(() => void callbacks.current.onImageFailed()),
         Highlight,
         CodeBlockLowlight.configure({ lowlight, defaultLanguage: 'plaintext' }),
         Mathematics.configure({
@@ -278,7 +303,6 @@ export default function NoteEditor(props: Props) {
 
   useDOMImperativeHandle(
     // Expo's documented way to expose methods to native: the ref arrives as a prop.
-    // eslint-disable-next-line react-hooks/refs
     props.ref,
     () => ({
       applyUpdate(b64: unknown) {
@@ -303,7 +327,17 @@ export default function NoteEditor(props: Props) {
   );
 
   return (
-    <div ref={root} className="hq-root" dir={rtl ? 'rtl' : 'ltr'} lang={rtl ? 'ar' : 'en'} style={paletteVars(palette)} data-scheme={palette.scheme}>
+    <div
+      ref={root}
+      className="hq-root"
+      dir={rtl ? 'rtl' : 'ltr'}
+      lang={rtl ? 'ar' : 'en'}
+      style={paletteVars(palette)}
+      data-scheme={palette.scheme}
+      // A file let go beside the text must not open in place of the app.
+      onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDrop={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+    >
       <main className="hq-page">
         <TitleField doc={doc} noteId={noteId} placeholder={strings.untitled} editable={editable} onLeave={() => editor?.commands.focus('start')} />
         <EditorContent editor={editor} className="hq-content" />

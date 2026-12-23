@@ -15,6 +15,7 @@ import { CardSheet } from '../../../features/CardSheet';
 import { HistorySheet } from '../../../features/HistorySheet';
 import { NoteCardsSheet } from '../../../features/NoteCardsSheet';
 import { useT } from '../../../lib/i18n';
+import { usePageTitle } from '../../../lib/usePageTitle';
 import { AvatarStack } from '../../../ui/Avatar';
 import { Button } from '../../../ui/Button';
 import { EmptyState } from '../../../ui/EmptyState';
@@ -39,6 +40,7 @@ export default function NoteScreen() {
   const session = useSession(groupId);
   const info = useGroupInfo(groupId);
   const note = useNote(groupId, noteId);
+  usePageTitle(note ? note.title || t.untitled : undefined);
   const profile = useProfile();
   const here = usePresence(groupId).filter((p) => p.noteId === noteId);
   const cards = useCards(groupId, noteId);
@@ -176,6 +178,7 @@ export default function NoteScreen() {
                   toast(t.imageFailed, { tone: 'error' });
                 }
               }}
+              onImageFailed={async () => toast(t.imageFailed, { tone: 'error' })}
               dom={{
                 style: { flex: 1 },
                 containerStyle: { flex: 1 },
