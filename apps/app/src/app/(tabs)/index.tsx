@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ArrowRight, Link2, Plus } from '../../ui/icons';
-import { useCards, useGroupInfo, useGroupRefs, useMembers, useNoteSummaries, useNotes, usePresence, useProfile, useQueue } from '../../data/hooks';
+import { useCards, useGroupInfo, useGroupRefs, useMembers, useAllNotes, useNotes, usePresence, useProfile, useQueue } from '../../data/hooks';
 import { useT } from '../../lib/i18n';
 import { NewGroupSheet, JoinGroupSheet } from '../../features/GroupSheets';
 import { AvatarStack } from '../../ui/Avatar';
@@ -26,7 +26,7 @@ export default function Home() {
   const { c, rtl } = useTheme();
   const profile = useProfile();
   const groups = useGroupRefs();
-  const notes = useNoteSummaries();
+  const notes = useAllNotes();
   const { queue } = useQueue();
   const [newOpen, setNewOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);

@@ -6,7 +6,7 @@ import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArchiveRestore, Copy, LogOut, MoreHorizontal, NotebookPen, Plus, Search, Share2, Trash2, UserPlus } from '../../ui/icons';
 import { createNote, inviteUrl, renameGroup } from '@halaqa/core';
-import { useGroupInfo, useMembers, useNoteSummaries, useNotes, usePresence, useProfile, useSession, useSync } from '../../data/hooks';
+import { useGroupInfo, useGroupNotes, useMembers, useNotes, usePresence, useProfile, useSession, useSync } from '../../data/hooks';
 import { BackupsSheet } from '../../features/BackupsSheet';
 import { TrashSheet } from '../../features/TrashSheet';
 import { getStore } from '../../data/store';
@@ -34,7 +34,7 @@ export default function GroupScreen() {
   const insets = useSafeAreaInsets();
   const session = useSession(groupId);
   const info = useGroupInfo(groupId);
-  const notes = useNoteSummaries(groupId);
+  const notes = useGroupNotes(groupId);
   const members = useMembers(groupId);
   const here = usePresence(groupId);
   const sync = useSync(groupId);

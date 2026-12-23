@@ -54,7 +54,7 @@ describe('GroupIndex: cached views per channel', () => {
   it('member and meta changes have their own channels', () => {
     const doc = createGroupDoc();
     const index = new GroupIndex(doc, () => 'Shared group');
-    expect(index.info().name).toBe('Shared group');
+    expect(index.info()).toMatchObject({ name: 'Shared group', loaded: false });
     const onMeta = vi.fn();
     const onMembers = vi.fn();
     index.subscribe(['meta'], onMeta);
@@ -64,7 +64,7 @@ describe('GroupIndex: cached views per channel', () => {
     expect(onMeta).not.toHaveBeenCalled();
     initGroup(doc, { name: 'Chem', by: 'x' });
     expect(onMeta).toHaveBeenCalledTimes(1);
-    expect(index.info().name).toBe('Chem');
+    expect(index.info()).toMatchObject({ name: 'Chem', loaded: true });
     expect(index.members().map((m) => m.id)).toEqual(['x']);
     index.destroy();
   });

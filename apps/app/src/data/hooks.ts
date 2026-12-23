@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type * as Y from 'yjs';
+import { AppState } from 'react-native';
 import {
   buildQueue,
   getProfile,
-  getSettings,
   listGroups,
-  reviewLog,
-  reviewsMap,
   startOfDay,
   type Card,
   type GroupRef,
@@ -14,11 +12,9 @@ import {
   type NoteMeta,
   type Profile,
   type QueueItem,
-  type ReviewLogEntry,
-  type ReviewState,
-  type StudySettings,
 } from '@halaqa/core';
 import type { Channel, GroupInfo, NotePreview, VersionInfo } from './group-index';
+import type { ReviewData } from './personal-index';
 import { getStore, type GroupSession, type PresenceEntry, type SyncStatus } from './store';
 
 /*
@@ -30,10 +26,6 @@ import { getStore, type GroupSession, type PresenceEntry, type SyncStatus } from
 
 const EMPTY: never[] = [];
 
-/**
- * Derive a value from the small personal Y.Doc. Re-renders only when the derived value
- * changes (compared structurally; the personal doc changes only on reviews and settings).
- */
 /** Bumped on every update of a doc, so selectors only recompute after a real change. */
 const docVersions = new WeakMap<Y.Doc, number>();
 function trackDoc(doc: Y.Doc): number {
@@ -217,70 +209,103 @@ export interface DeckInfo {
   cards: Card[];
 }
 
-/** Combine one cached value per group into a list that keeps its identity when no part changed. */
-function useAcrossGroups<T, R>(
-  channels: readonly Channel[],
-  part: (s: GroupSession) => T,
-  combine: (parts: { session: GroupSession; value: T }[]) => R,
-): R {
-  const sessions = useSessions();
-  const cache = useRef<{ sessions: readonly GroupSession[]; parts: unknown[]; value: R } | null>(null);
-  const channelKey = channels.join(',');
-  const subscribe = useCallback(
-    (fn: () => void) => {
-      const offs = sessions.map((s) => s.index.subscribe(channelKey.split(',') as Channel[], fn));
-      return () => offs.forEach((off) => off());
-    },
-    [sessions, channelKey],
-  );
+/**
+ * A view built from every group. It lives outside React, so all the components that show it
+ * share one copy, rebuilt once when a part of it changed (not once per component).
+ */
+function acrossGroups<T, R>(channels: readonly Channel[], part: (s: GroupSession) => T, combine: (parts: { session: GroupSession; value: T }[]) => R) {
+  let cache: { sessions: readonly GroupSession[]; parts: unknown[]; value: R } | null = null;
   const get = () => {
+    const sessions = getStore().sessionList;
     const parts = sessions.map((session) => ({ session, value: part(session) }));
-    const prev = cache.current;
-    if (prev && prev.sessions === sessions && parts.every((p, i) => prev.parts[i] === p.value)) return prev.value;
+    if (cache && cache.sessions === sessions && parts.every((p, i) => cache!.parts[i] === p.value)) return cache.value;
     const value = combine(parts);
-    cache.current = { sessions, parts: parts.map((p) => p.value), value };
+    cache = { sessions, parts: parts.map((p) => p.value), value };
     return value;
   };
-  return useSyncExternalStore(subscribe, get, get);
+  return function useView(): R {
+    const sessions = useSessions();
+    const subscribe = useCallback(
+      (fn: () => void) => {
+        const offs = sessions.map((s) => s.index.subscribe(channels, fn));
+        return () => offs.forEach((off) => off());
+      },
+      [sessions],
+    );
+    return useSyncExternalStore(subscribe, get, get);
+  };
 }
 
-/** All decks across groups (re-renders only when cards or group names change). */
-export function useDecks(): DeckInfo[] {
-  return useAcrossGroups(
-    ['cards', 'meta'],
-    (s) => s.index.cards(),
-    (parts) => parts.map(({ session, value }) => ({ groupId: session.id, groupName: session.index.info().name, cards: value })),
-  );
+/** Everything a deck row shows, as one cached object per group (the name is part of it, so a rename shows). */
+const deckOf = new WeakMap<GroupSession, DeckInfo>();
+function deck(s: GroupSession): DeckInfo {
+  const prev = deckOf.get(s);
+  const cards = s.index.liveCards();
+  const groupName = s.index.info().name;
+  if (prev && prev.cards === cards && prev.groupName === groupName) return prev;
+  const next = { groupId: s.id, groupName, cards };
+  deckOf.set(s, next);
+  return next;
 }
 
-export function useReviewData(): { reviews: Record<string, ReviewState>; log: ReviewLogEntry[]; settings: StudySettings } {
-  const personal = getStore().personal;
-  return (
-    useYSelector(personal, (d) => ({
-      reviews: reviewsMap(d).toJSON() as Record<string, ReviewState>,
-      log: reviewLog(d).toArray(),
-      settings: getSettings(d),
-    })) ?? { reviews: {}, log: [], settings: getSettings(personal) }
-  );
+/** All decks across groups (re-renders only when cards, group names or the trash change). */
+export const useDecks = acrossGroups(['cards', 'meta', 'notes'], deck, (parts): DeckInfo[] => parts.map((p) => p.value));
+
+export function useReviewData(): ReviewData {
+  const index = getStore().personalIndex;
+  return useSyncExternalStore(index.subscribe, index.read, index.read);
 }
 
-/** Today's queue, rebuilt only when cards, reviews or the minute change. */
+/** One clock for the whole app: it ticks every minute, and at once when the app comes back to the front. */
+const clock = {
+  now: Date.now(),
+  listeners: new Set<() => void>(),
+  tick(): void {
+    clock.now = Date.now();
+    clock.listeners.forEach((fn) => fn());
+  },
+  subscribe(fn: () => void): () => void {
+    if (clock.listeners.size === 0) {
+      clock.now = Date.now();
+      const timer = setInterval(clock.tick, 60_000);
+      const app = AppState.addEventListener('change', (state) => {
+        if (state === 'active') clock.tick();
+      });
+      clock.stop = () => {
+        clearInterval(timer);
+        app.remove();
+      };
+    }
+    clock.listeners.add(fn);
+    return () => {
+      clock.listeners.delete(fn);
+      if (clock.listeners.size === 0) clock.stop();
+    };
+  },
+  stop: () => {},
+};
+
+/** The current time, refreshed every minute (dates and "5 min ago" would otherwise freeze at the first render). */
+export function useNow(): number {
+  const get = () => clock.now;
+  return useSyncExternalStore(clock.subscribe, get, get);
+}
+
+let lastQueue: { decks: DeckInfo[]; data: ReviewData; now: number; queue: QueueItem[] } | null = null;
+
+/** Today's queue, rebuilt only when cards, reviews or the minute change, and once for everyone who shows it. */
 export function useQueue(): { queue: QueueItem[]; decks: DeckInfo[] } {
   const decks = useDecks();
-  const { reviews, log, settings } = useReviewData();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(t);
-  }, []);
-  const personal = getStore().personal;
-  const [state, setState] = useState(() => ({ decks, reviews, log, settings, now, queue: buildQueue(personal, decks, now, startOfDay(now)) }));
-  if (state.decks !== decks || state.reviews !== reviews || state.log !== log || state.settings !== settings || state.now !== now) {
-    const next = { decks, reviews, log, settings, now, queue: buildQueue(personal, decks, now, startOfDay(now)) };
-    setState(next);
-    return { queue: next.queue, decks };
-  }
-  return { queue: state.queue, decks };
+  const data = useReviewData();
+  const now = useNow();
+  return { queue: queueFor(decks, data, now), decks };
+}
+
+function queueFor(decks: DeckInfo[], data: ReviewData, now: number): QueueItem[] {
+  if (lastQueue && lastQueue.decks === decks && lastQueue.data === data && lastQueue.now === now) return lastQueue.queue;
+  const queue = buildQueue(getStore().personal, decks, now, startOfDay(now));
+  lastQueue = { decks, data, now, queue };
+  return queue;
 }
 
 export interface NoteSummary extends NotePreview {
@@ -288,26 +313,33 @@ export interface NoteSummary extends NotePreview {
   groupName: string;
 }
 
-/** Notes of all groups with a text preview, newest first. */
-function useAllNoteSummaries(): NoteSummary[] {
-  return useAcrossGroups(
-    ['notes', 'previews', 'cards', 'meta'],
-    (s) => s.index.summaries(),
-    (parts) =>
-      parts
-        .flatMap(({ session, value }) => value.map((n) => ({ ...n, groupId: session.id, groupName: session.index.info().name })))
-        .sort((a, b) => b.updatedAt - a.updatedAt),
-  );
+/** Rows keep their object while the note behind them is unchanged, so typing in one note re-renders one row. */
+const summaryRows = new WeakMap<GroupSession, { groupName: string; from: Map<string, NotePreview>; rows: Map<string, NoteSummary>; list: NoteSummary[]; source: NotePreview[] }>();
+function summaries(s: GroupSession): NoteSummary[] {
+  const source = s.index.summaries();
+  const groupName = s.index.info().name;
+  const prev = summaryRows.get(s);
+  if (prev && prev.source === source && prev.groupName === groupName) return prev.list;
+  const from = new Map<string, NotePreview>();
+  const rows = new Map<string, NoteSummary>();
+  const list = source.map((n) => {
+    const old = prev?.groupName === groupName ? prev.from.get(n.id) : undefined;
+    const row = old && sameValue(old, n) ? prev!.rows.get(n.id)! : { ...n, groupId: s.id, groupName };
+    from.set(n.id, n);
+    rows.set(n.id, row);
+    return row;
+  });
+  summaryRows.set(s, { groupName, from, rows, list, source });
+  return list;
 }
 
-/** Notes of one group (or all groups) with a text preview, newest first. */
-export function useNoteSummaries(groupId?: string): NoteSummary[] {
-  const all = useAllNoteSummaries();
-  const [scoped, setScoped] = useState(() => ({ all, groupId, value: groupId ? all.filter((n) => n.groupId === groupId) : all }));
-  if (scoped.all !== all || scoped.groupId !== groupId) {
-    const next = { all, groupId, value: groupId ? all.filter((n) => n.groupId === groupId) : all };
-    setScoped(next);
-    return next.value;
-  }
-  return scoped.value;
+/** Notes of all groups with a text preview, newest first. */
+export const useAllNotes = acrossGroups(['notes', 'previews', 'cards', 'meta'], summaries, (parts) =>
+  parts.flatMap((p) => p.value).sort((a, b) => b.updatedAt - a.updatedAt),
+);
+
+/** Notes of one group with a text preview, newest first. Typing in another group doesn't touch it. */
+export function useGroupNotes(groupId: string | undefined): NoteSummary[] {
+  const session = useSession(groupId);
+  return useIndex(session, ['notes', 'previews', 'cards', 'meta'], summaries, EMPTY);
 }

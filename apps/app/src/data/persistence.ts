@@ -1,2 +1,2 @@
 // Type-checking entry. Metro resolves persistence.native.ts / persistence.web.ts per platform.
-export { openDocStore } from './persistence.web';
+export { keepStorage, openDocStore } from './persistence.web';

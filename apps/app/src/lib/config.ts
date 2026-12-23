@@ -13,9 +13,12 @@ export const WEB_BASE = process.env.EXPO_PUBLIC_WEB_BASE ?? 'https://halaqa-note
 export const PROFILE: string = (() => {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return 'default';
   const fromUrl = new URLSearchParams(window.location.search).get('profile');
-  if (fromUrl && /^[a-z0-9-]{1,24}$/i.test(fromUrl)) {
-    window.sessionStorage.setItem('halaqa-profile', fromUrl);
-    return fromUrl;
+  const valid = fromUrl && /^[a-z0-9-]{1,24}$/i.test(fromUrl) ? fromUrl : null;
+  try {
+    if (valid) window.sessionStorage.setItem('halaqa-profile', valid);
+    return valid ?? window.sessionStorage.getItem('halaqa-profile') ?? 'default';
+  } catch {
+    // Blocked storage throws on access; this runs at import, where a throw would leave a blank page.
+    return valid ?? 'default';
   }
-  return window.sessionStorage.getItem('halaqa-profile') ?? 'default';
 })();

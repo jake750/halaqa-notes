@@ -17,6 +17,8 @@ import {
 export type Channel = 'meta' | 'members' | 'notes' | 'cards' | 'versions' | 'previews';
 
 export interface GroupInfo {
+  /** False until the group's own data has reached this device (just joined, not synced yet). */
+  loaded: boolean;
   name: string;
   emoji: string;
   createdAt: number;
@@ -32,12 +34,22 @@ export interface NotePreview extends NoteMeta {
 type Listener = () => void;
 
 const PREVIEW_CHARS = 140;
+/** While someone types, lists showing previews refresh at most this often. */
+const PREVIEW_EVERY_MS = 600;
+
+const rootNames = new WeakMap<Y.AbstractType<unknown>, string>();
 
 function rootName(doc: Y.Doc, type: Y.AbstractType<unknown>): string | null {
   let t = type as Y.AbstractType<unknown>;
   // Walk up to the top-level type; `_item` is null for roots.
   while (t._item) t = t._item.parent as Y.AbstractType<unknown>;
-  for (const [name, root] of doc.share) if (root === t) return name;
+  const known = rootNames.get(t);
+  if (known !== undefined) return known;
+  for (const [name, root] of doc.share) {
+    if (root !== t) continue;
+    rootNames.set(t, name);
+    return name;
+  }
   return null;
 }
 
@@ -51,6 +63,9 @@ export class GroupIndex {
   private listeners = new Map<Channel, Set<Listener>>();
   private cache = new Map<string, unknown>();
   private previewText = new Map<string, string>();
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
+  private previewsStale = false;
+  private live: { cards: Card[]; trashed: string; value: Card[] } | null = null;
 
   constructor(
     private readonly doc: Y.Doc,
@@ -73,8 +88,26 @@ export class GroupIndex {
     }
     if (dirty.size === 0) return;
     for (const channel of dirty) this.invalidate(channel);
-    for (const channel of dirty) this.listeners.get(channel)?.forEach((fn) => fn());
+    for (const channel of dirty) {
+      if (channel === 'previews') this.notifyPreviews();
+      else this.listeners.get(channel)?.forEach((fn) => fn());
+    }
   };
+
+  /** The first keystroke shows at once; the rest of a burst is gathered into one refresh. */
+  private notifyPreviews(): void {
+    if (this.previewTimer) {
+      this.previewsStale = true;
+      return;
+    }
+    this.previewTimer = setTimeout(() => {
+      this.previewTimer = null;
+      if (!this.previewsStale) return;
+      this.previewsStale = false;
+      this.notifyPreviews();
+    }, PREVIEW_EVERY_MS);
+    this.listeners.get('previews')?.forEach((fn) => fn());
+  }
 
   private invalidate(channel: Channel) {
     for (const key of [...this.cache.keys()]) if (key === channel || key.startsWith(`${channel}:`)) this.cache.delete(key);
@@ -102,6 +135,7 @@ export class GroupIndex {
     return this.cached('meta', () => {
       const meta = groupMeta(this.doc);
       return {
+        loaded: meta.size > 0,
         name: String(meta.get('name') ?? '') || this.fallbackName(),
         emoji: String(meta.get('emoji') ?? ''),
         createdAt: Number(meta.get('createdAt') ?? 0),
@@ -123,6 +157,20 @@ export class GroupIndex {
 
   cards(noteId?: string): Card[] {
     return this.cached(`cards:${noteId ?? '*'}`, () => listCards(this.doc, noteId));
+  }
+
+  /** Cards to study: a note in the trash takes its cards out of the queue and the counts until it is restored. */
+  liveCards(): Card[] {
+    const cards = this.cards();
+    const trashed = this.notes(true)
+      .map((n) => n.id)
+      .join();
+    const prev = this.live;
+    if (prev && prev.cards === cards && prev.trashed === trashed) return prev.value;
+    const ids = new Set(trashed ? trashed.split(',') : []);
+    const value = ids.size === 0 ? cards : cards.filter((c) => !ids.has(c.noteId));
+    this.live = { cards, trashed, value };
+    return value;
   }
 
   versions(noteId: string): VersionInfo[] {
@@ -148,6 +196,7 @@ export class GroupIndex {
   }
 
   destroy(): void {
+    if (this.previewTimer) clearTimeout(this.previewTimer);
     this.doc.off('afterTransaction', this.onTransaction);
     this.listeners.clear();
   }
