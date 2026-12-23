@@ -11,6 +11,7 @@ import {
   forgetGroup,
   getSyncSecret,
   recoveryUrl,
+  RestoreError,
   restoreProfileFrom,
   getProfile,
   groupName,
@@ -372,7 +373,7 @@ export class AppStore {
     authenticateOnConnect(provider, secret);
     try {
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('The backup server did not answer. Check your connection and try again.')), 15_000);
+        const timer = setTimeout(() => reject(new RestoreError('no-answer')), 15_000);
         provider.on('sync', (ok: boolean) => {
           if (!ok) return;
           clearTimeout(timer);

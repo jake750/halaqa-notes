@@ -10,7 +10,7 @@ describe('empty notes and the trash', () => {
     core.saveVersion(doc, { noteId: empty, by: 'me', byName: 'Me', force: true });
     expect(core.dropIfEmpty(doc, 'x', 'me')).toBe(false);
     expect(core.dropIfEmpty(doc, empty, 'someone-else')).toBe(false);
-    expect(core.dropIfEmpty(doc, empty, 'me')).toBe(true);
+    expect(core.dropIfEmpty(doc, empty, 'me')).toBe('deleted');
     expect(core.getNote(doc, empty)).toBeNull();
     expect(core.listVersions(doc, empty)).toEqual([]);
 

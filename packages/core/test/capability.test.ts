@@ -30,4 +30,21 @@ describe('capability links', () => {
     expect(parseInvite(secret)).toEqual({ secret, name: '' });
     expect(parseInvite('https://evil.example/join#k=short')).toBeNull();
   });
+
+  it('finds the invite inside a pasted message', () => {
+    const secret = randomSecret();
+    const url = inviteUrl('https://halaqa.example', { secret, name: 'C# notes' });
+    expect(parseInvite(`C# notes, join here: ${url} see you there #exam?`)).toEqual({ secret, name: 'C# notes' });
+    expect(parseInvite(`${url}\nسنبدأ مساءً`)).toEqual({ secret, name: 'C# notes' });
+    expect(parseInvite(`https://halaqa.example/join#n=Bio&k=${secret}`)).toEqual({ secret, name: 'Bio' });
+  });
+
+  it('refuses a key that lost its end, and keeps names short', () => {
+    const secret = randomSecret();
+    expect(parseInvite(`https://halaqa.example/join#k=${secret.slice(0, 18)}`)).toBeNull();
+    expect(parseInvite(secret.slice(0, 23))).toBeNull();
+    const long = parseInvite(inviteUrl('https://halaqa.example', { secret, name: `🧠${'x'.repeat(5000)}` }))!;
+    expect(Array.from(long.name)).toHaveLength(60);
+    expect(long.name.startsWith('🧠')).toBe(true);
+  });
 });

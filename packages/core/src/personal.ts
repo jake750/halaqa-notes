@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { Card } from './group';
+import { safeTime, type Card } from './group';
 import { colorFor, randomId } from './ids';
 import type { ReviewLogEntry, ReviewState } from './fsrs';
 
@@ -33,6 +33,12 @@ export interface StudySettings {
 }
 
 export const DEFAULT_SETTINGS: StudySettings = { newPerDay: 20, desiredRetention: 0.9 };
+
+/** Range each study setting may take; the scheduler misbehaves outside it (a retention of 0 or 1, for example). */
+export const SETTINGS_LIMITS: Record<keyof StudySettings, readonly [min: number, max: number]> = {
+  newPerDay: [0, 200],
+  desiredRetention: [0.7, 0.97],
+};
 
 export const cardKey = (groupId: string, cardId: string): string => `${groupId}/${cardId}`;
 
@@ -95,6 +101,14 @@ export function getSyncSecret(doc: Y.Doc): string | null {
   return typeof value === 'string' ? value : null;
 }
 
+/** Why a recovery link could not be opened. The app turns the code into a sentence in the person's language. */
+export class RestoreError extends Error {
+  constructor(readonly code: 'no-profile' | 'no-answer') {
+    super(code);
+    this.name = 'RestoreError';
+  }
+}
+
 /**
  * Bring a backed-up profile onto this device: merge everything (groups, reviews,
  * settings), then re-set the profile fields *after* the merge so the restored
@@ -102,7 +116,7 @@ export function getSyncSecret(doc: Y.Doc): string | null {
  */
 export function restoreProfileFrom(doc: Y.Doc, backup: Y.Doc, syncSecret: string): Profile {
   const restored = getProfile(backup);
-  if (!restored) throw new Error('This recovery link has no profile on the server yet.');
+  if (!restored) throw new RestoreError('no-profile');
   Y.applyUpdate(doc, Y.encodeStateAsUpdate(backup), 'restore');
   doc.transact(() => {
     const map = profileMap(doc);
@@ -121,12 +135,15 @@ export function recoveryUrl(base: string, secret: string): string {
 
 export function parseRecovery(input: string): string | null {
   const text = input.trim();
-  const match = /[#?&]p=([0-9A-Za-z]{16,128})/.exec(text) ?? /^([0-9A-Za-z]{16,128})$/.exec(text);
+  // Every key ever made has 24 characters: a shorter one lost its end while being copied.
+  const match = /[#?&]p=([0-9A-Za-z]{24,128})/.exec(text) ?? /^([0-9A-Za-z]{24,128})$/.exec(text);
   return match ? match[1]! : null;
 }
 
 export function listGroups(doc: Y.Doc): GroupRef[] {
-  return [...groupsMap(doc).values()].sort((a, b) => a.joinedAt - b.joinedAt);
+  return [...groupsMap(doc).values()]
+    .filter((g) => !!g && typeof g.id === 'string' && typeof g.secret === 'string')
+    .sort((a, b) => safeTime(a.joinedAt) - safeTime(b.joinedAt));
 }
 
 export function rememberGroup(doc: Y.Doc, ref: GroupRef): void {
@@ -141,10 +158,16 @@ export function forgetGroup(doc: Y.Doc, groupId: string): void {
 
 export function getSettings(doc: Y.Doc): StudySettings {
   const map = settingsMap(doc);
-  return {
-    newPerDay: Number(map.get('newPerDay') ?? DEFAULT_SETTINGS.newPerDay),
-    desiredRetention: Number(map.get('desiredRetention') ?? DEFAULT_SETTINGS.desiredRetention),
+  const read = (key: keyof StudySettings) => {
+    const value = Number(map.get(key) ?? DEFAULT_SETTINGS[key]);
+    return Number.isFinite(value) ? clampSetting(key, value) : DEFAULT_SETTINGS[key];
   };
+  return { newPerDay: read('newPerDay'), desiredRetention: read('desiredRetention') };
+}
+
+export function clampSetting(key: keyof StudySettings, value: number): number {
+  const [min, max] = SETTINGS_LIMITS[key];
+  return Math.min(max, Math.max(min, value));
 }
 
 export function updateSettings(doc: Y.Doc, patch: Partial<StudySettings>): void {
@@ -180,9 +203,10 @@ export function buildQueue(
 ): QueueItem[] {
   const reviews = reviewsMap(personal);
   const settings = getSettings(personal);
-  const introducedToday = reviewLog(personal)
-    .toArray()
-    .filter((l) => l.at >= dayStart && l.prevState === 0).length;
+  let introducedToday = 0;
+  reviewLog(personal).forEach((l) => {
+    if (l.prevState === 0 && l.at >= dayStart) introducedToday++;
+  });
   const due: QueueItem[] = [];
   const fresh: QueueItem[] = [];
   for (const deck of decks) {

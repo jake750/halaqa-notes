@@ -100,15 +100,21 @@ export function inviteUrl(base: string, invite: Invite): string {
   return `${base.replace(/\/$/, '')}/join#${params.toString()}`;
 }
 
+const MAX_INVITE_NAME = 60;
+
+/**
+ * Find the invite in whatever was pasted: a bare key, a link, or a whole message around it
+ * ("C# notes, join here: https://… see you!"). Every key ever made has 24 characters, so a
+ * shorter one is a link that lost its end, and joining it would open an empty group nobody is in.
+ */
 export function parseInvite(input: string): Invite | null {
   const text = input.trim();
-  const hashIndex = text.indexOf('#');
-  const queryIndex = text.indexOf('?');
-  const raw = hashIndex >= 0 ? text.slice(hashIndex + 1) : queryIndex >= 0 ? text.slice(queryIndex + 1) : text;
-  const params = new URLSearchParams(raw);
-  const secret = params.get('k') ?? (/^[0-9A-Za-z]{16,128}$/.test(text) ? text : null);
-  if (!secret || !/^[0-9A-Za-z]{16,128}$/.test(secret)) return null;
-  return { secret, name: params.get('n') ?? '' };
+  if (/^[0-9A-Za-z]{24,128}$/.test(text)) return { secret: text, name: '' };
+  const link = /(?:^|[#?&])((?:n=[^\s&]*&)?k=([0-9A-Za-z]{24,128})(?![0-9A-Za-z])[^\s]*)/.exec(text);
+  if (!link) return null;
+  const params = new URLSearchParams(link[1]!);
+  const name = (params.get('n') ?? '').replace(/\s+/g, ' ').trim();
+  return { secret: link[2]!, name: Array.from(name).slice(0, MAX_INVITE_NAME).join('') };
 }
 
 /** The part of a y-partyserver provider the auth handshake needs. */

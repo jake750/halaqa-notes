@@ -20,7 +20,7 @@ import {
   listCards,
   type ReviewLogEntry,
 } from '../src';
-import { applyTextDiff, fromBase64, randomId, toBase64 } from '../src';
+import { applyTextDiff, decodeBase64, encodeBase64, formatInterval, fromBase64, randomId, toBase64 } from '../src';
 import * as Y from 'yjs';
 
 const DAY = 86_400_000;
@@ -119,6 +119,35 @@ describe('utilities', () => {
     expect(toBase64(new TextEncoder().encode('Halaqa'))).toBe('SGFsYXFh');
   });
 
+  it('the portable base64 matches the reference on every length, past one slice of the output', () => {
+    for (const n of [0, 1, 2, 3, 4, 5, 6143, 6144, 6145, 50_000]) {
+      const bytes = new Uint8Array(n).map((_, i) => (i * 131 + (i >> 8) + n) & 255);
+      const text = Buffer.from(bytes).toString('base64');
+      expect(encodeBase64(bytes)).toBe(text);
+      expect(Buffer.compare(decodeBase64(text), bytes)).toBe(0);
+      expect(Buffer.compare(fromBase64(` ${text}\n`), bytes)).toBe(0);
+    }
+  });
+
+  it('intervals switch to the next unit instead of showing 60m, 24h or 30d', () => {
+    const [m, h, d] = [60_000, 3_600_000, 86_400_000];
+    const cases: [number, string][] = [
+      [0.5 * m, 'now'],
+      [1 * m, '1m'],
+      [59.4 * m, '59m'],
+      [59.7 * m, '1h'],
+      [23.4 * h, '23h'],
+      [23.8 * h, '1d'],
+      [29.4 * d, '29d'],
+      [29.8 * d, '1mo'],
+      [76 * d, '2.5mo'],
+      [364 * d, '1y'],
+      [440 * d, '1.2y'],
+      [Number.NaN, 'now'],
+    ];
+    for (const [ms, text] of cases) expect(formatInterval(ms), `${ms / d} days`).toBe(text);
+  });
+
   it('ids are url-safe and unique', () => {
     const ids = new Set(Array.from({ length: 2000 }, () => randomId()));
     expect(ids.size).toBe(2000);
@@ -164,5 +193,14 @@ describe('profile backup and recovery', () => {
     expect(core.parseRecovery(url)).toBe(secret);
     expect(core.parseRecovery(secret)).toBe(secret);
     expect(core.parseRecovery('https://example.dev/restore#p=short')).toBeNull();
+    // A link that lost its last characters must not open (and then use) an empty room.
+    expect(core.parseRecovery(url.slice(0, -2))).toBeNull();
+  });
+
+  it('says why a recovery link cannot be opened with a code the app can translate', async () => {
+    const core = await import('../src');
+    const run = () => core.restoreProfileFrom(core.createPersonalDoc(), core.createPersonalDoc(), core.randomSecret());
+    expect(run).toThrow(core.RestoreError);
+    expect(run).toThrow('no-profile');
   });
 });

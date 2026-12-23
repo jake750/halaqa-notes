@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { inviteUrl, recoveryUrl } from '@halaqa/core';
 import { inviteFromRoute, recoveryFromRoute } from '../src/lib/invite';
 
-const SECRET = 'a1B2c3D4e5F6g7H8j9K0';
+const SECRET = 'a1B2c3D4e5F6g7H8j9K0mNpQ';
 
 describe('invite links reach the join screen on every platform', () => {
   it('web: reads the fragment from the full URL', () => {

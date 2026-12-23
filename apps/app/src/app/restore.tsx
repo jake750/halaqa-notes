@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { parseRecovery } from '@halaqa/core';
+import { parseRecovery, RestoreError } from '@halaqa/core';
 import { getStore } from '../data/store';
 import { recoveryFromRoute, scrubLocationHash } from '../lib/invite';
 import { useT } from '../lib/i18n';
@@ -46,7 +46,9 @@ export default function Restore() {
       toast(t.profileRestored);
       router.replace('/');
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const code = e instanceof RestoreError ? e.code : null;
+      if (!code) console.error('[halaqa] could not restore the profile', e);
+      setError(code === 'no-answer' ? t.restoreNoAnswer : code === 'no-profile' ? t.restoreNoProfile : t.actionFailed);
     } finally {
       setBusy(false);
     }

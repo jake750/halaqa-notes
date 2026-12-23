@@ -6,7 +6,7 @@ import {
   listMembers,
   listNotes,
   listVersions,
-  notePlainText,
+  notePreview,
   type Card,
   type Member,
   type NoteMeta,
@@ -132,8 +132,7 @@ export class GroupIndex {
   preview(noteId: string): string {
     let text = this.previewText.get(noteId);
     if (text === undefined) {
-      const plain = notePlainText(this.doc, noteId).replace(/\s+/g, ' ').trim();
-      text = plain.length > PREVIEW_CHARS ? `${plain.slice(0, PREVIEW_CHARS)}…` : plain;
+      text = notePreview(this.doc, noteId, PREVIEW_CHARS);
       this.previewText.set(noteId, text);
     }
     return text;

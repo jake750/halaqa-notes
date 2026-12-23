@@ -164,16 +164,28 @@ export type HalaqaScheduler = ReturnType<typeof createScheduler>;
 export const isDue = (state: ReviewState | undefined, now: number): boolean => !state || state.dueAt <= now;
 export const isNew = (state: ReviewState | undefined): boolean => !state || state.reps === 0;
 
+export type IntervalUnit = 'now' | 'm' | 'h' | 'd' | 'mo' | 'y';
+
+/**
+ * A waiting time as one rounded number and its unit, so each language can word it.
+ * The unit is picked after rounding: 59.7 minutes is "1h", never "60m".
+ */
+export function intervalParts(ms: number): { value: number; unit: IntervalUnit } {
+  const minutes = ms / 60_000;
+  if (!(minutes >= 1)) return { value: 0, unit: 'now' };
+  if (Math.round(minutes) < 60) return { value: Math.round(minutes), unit: 'm' };
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return { value: hours, unit: 'h' };
+  const days = minutes / 1440;
+  if (Math.round(days) < 30) return { value: Math.round(days), unit: 'd' };
+  const months = days / 30.44;
+  const shown = Number(months.toFixed(months < 9.95 ? 1 : 0));
+  if (shown < 12) return { value: Math.max(1, shown), unit: 'mo' };
+  return { value: Math.max(1, Number((days / 365.25).toFixed(1))), unit: 'y' };
+}
+
 /** "now", "1m", "10m", "4h", "3d", "2.5mo", "1.2y" */
 export function formatInterval(ms: number): string {
-  const minutes = ms / 60_000;
-  if (minutes < 1) return 'now';
-  if (minutes < 60) return `${Math.round(minutes)}m`;
-  const hours = minutes / 60;
-  if (hours < 24) return `${Math.round(hours)}h`;
-  const days = hours / 24;
-  if (days < 30) return `${Math.round(days)}d`;
-  const months = days / 30.44;
-  if (months < 12) return `${Number(months.toFixed(months < 10 ? 1 : 0))}mo`;
-  return `${Number((days / 365.25).toFixed(1))}y`;
+  const { value, unit } = intervalParts(ms);
+  return unit === 'now' ? 'now' : `${value}${unit}`;
 }
