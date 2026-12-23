@@ -27,8 +27,9 @@ export default function Welcome() {
   const input = useInputStyle();
   const [name, setName] = useState('');
   const [busy, run] = useAction();
-  // Saving the name must not send you home before the first group is ready.
-  if (profile.name && !busy) return <Redirect href="/" />;
+  /** From the first tap, setUp decides where to go: this screen is still here for a moment after it, and going home then would undo that. */
+  const [started, setStarted] = useState(false);
+  if (profile.name && !started) return <Redirect href="/" />;
 
   const setUp = async (trimmed: string) => {
     const store = getStore();
@@ -53,7 +54,9 @@ export default function Welcome() {
   };
   const start = () => {
     const trimmed = name.trim();
-    if (trimmed) run(() => setUp(trimmed));
+    if (!trimmed) return;
+    setStarted(true);
+    run(() => setUp(trimmed));
   };
 
   return (
