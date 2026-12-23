@@ -18,8 +18,8 @@ textarea {
 [role='button']:focus,
 [role='tab']:focus,
 [role='radio']:focus,
-[role='dialog']:focus,
-[aria-modal='true'] > *:focus:not([role='button']) {
+/* Containers that take the focus when a sheet opens. */
+[tabindex='-1']:focus {
   outline: none;
 }
 [role='button']:focus-visible,

@@ -17,7 +17,11 @@ body {
   min-height: 100%;
   color: var(--text);
   background: var(--bg);
-  font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', sans-serif;
+  /* The app's own fonts on the web, one family per weight. Android's WebView doesn't have
+     them and uses its system fonts, whose real weights the font-weight lines below pick. */
+  --plex: 'IBMPlexSans_400Regular', 'IBMPlexSansArabic_400Regular', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', sans-serif;
+  --plex-strong: 'IBMPlexSans_600SemiBold', 'IBMPlexSansArabic_600SemiBold', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', sans-serif;
+  font-family: var(--plex);
   font-size: 17px;
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
@@ -40,6 +44,7 @@ body {
   background: transparent;
   color: var(--text);
   font: inherit;
+  font-family: var(--plex-strong);
   font-size: 30px;
   font-weight: 650;
   line-height: 1.2;
@@ -48,6 +53,11 @@ body {
   margin: 0;
   unicode-bidi: plaintext;
   text-align: start;
+}
+/* Tight tracking breaks the joins between Arabic letters. */
+.hq-title:dir(rtl),
+.hq-content :is(h1, h2, h3):dir(rtl) {
+  letter-spacing: 0;
 }
 .hq-title::placeholder {
   color: var(--muted);
@@ -81,9 +91,13 @@ body {
 .hq-content h1,
 .hq-content h2,
 .hq-content h3 {
+  font-family: var(--plex-strong);
   line-height: 1.25;
   letter-spacing: -0.01em;
   margin: 1.2em 0 0.2em;
+}
+.hq-content strong {
+  font-family: var(--plex-strong);
 }
 .hq-content h1 {
   font-size: 1.5em;
@@ -99,8 +113,12 @@ body {
 }
 .hq-content ul,
 .hq-content ol {
-  padding-inline-start: 1.4em;
+  padding: 0;
   margin: 0.3em 0;
+}
+/* Each item keeps the room for its own bullet, on the side its own text starts from. */
+.hq-content li {
+  margin-inline-start: 1.4em;
 }
 .hq-content li > p {
   margin: 0;
@@ -110,7 +128,7 @@ body {
 }
 .hq-content blockquote {
   margin: 0.6em 0;
-  padding: 0.1em 0 0.1em 1em;
+  padding-block: 0.1em;
   padding-inline-start: 1em;
   border-inline-start: 3px solid var(--accent);
   color: var(--muted);
@@ -163,7 +181,15 @@ body {
   margin: 0.8em 0;
   border: 1px solid var(--border);
 }
-.hq-content img.ProseMirror-selectednode {
+/* A picture that can't be shown still says what it was. */
+.hq-content img:not([src]) {
+  min-height: 2.4em;
+  padding: 0.6em 0.9em;
+  color: var(--muted);
+  background: var(--surface);
+}
+.hq-content img.ProseMirror-selectednode,
+.hq-content .tiptap-mathematics-render.ProseMirror-selectednode {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -171,16 +197,19 @@ body {
 /* checklists */
 .hq-content ul[data-type='taskList'] {
   list-style: none;
-  padding-inline-start: 0.2em;
 }
 .hq-content ul[data-type='taskList'] li {
+  margin-inline-start: 0.2em;
   display: flex;
   gap: 0.6em;
   align-items: flex-start;
 }
 .hq-content ul[data-type='taskList'] li > label {
   flex: 0 0 auto;
-  margin-top: 0.28em;
+  /* A finger-sized target around the small box. */
+  margin: -0.45em;
+  padding: 0.73em 0.45em 0.45em;
+  cursor: pointer;
   user-select: none;
 }
 .hq-content ul[data-type='taskList'] li > div {
@@ -199,6 +228,10 @@ body {
   place-content: center;
   cursor: pointer;
   transition: background-color 160ms ease-out, border-color 160ms ease-out, transform 140ms ease-out;
+}
+.hq-content ul[data-type='taskList'] input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .hq-content ul[data-type='taskList'] input[type='checkbox']:active {
   transform: scale(0.88);
@@ -273,18 +306,25 @@ body {
 .hq-caret-label {
   position: absolute;
   top: -1.45em;
-  inset-inline-start: -2px;
+  left: -2px;
+  font-family: var(--plex-strong);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
-  color: #fff;
+  color: var(--caret-ink, #fff);
   background: var(--caret);
   padding: 3px 6px 4px;
   border-radius: 6px 6px 6px 2px;
   user-select: none;
   animation: hq-caret-in 420ms var(--bounce) both;
   transform-origin: bottom left;
+}
+.hq-caret-label.opens-left {
+  inset-inline-start: auto;
+  right: -2px;
+  border-radius: 6px 6px 2px 6px;
+  transform-origin: bottom right;
 }
 @keyframes hq-caret-in {
   from {
@@ -294,13 +334,16 @@ body {
 }
 
 .hq-bottom-space {
-  height: 96px;
+  flex: 1 0 112px;
+  cursor: text;
 }
 .hq-root {
   display: flex;
   flex-direction: column;
 }
 .hq-page {
+  display: flex;
+  flex-direction: column;
   flex: 1 0 auto;
   width: 100%;
   box-sizing: border-box;
@@ -332,9 +375,7 @@ body {
   scrollbar-width: none;
   padding: 6px;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  backdrop-filter: blur(20px) saturate(170%);
-  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
   border: 1px solid var(--border);
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.12), 0 1px 0 rgb(255 255 255 / 0.06) inset;
 }
@@ -381,7 +422,9 @@ body {
 }
 .hq-tool:focus-visible,
 .hq-card-btn:focus-visible,
-.hq-primary:focus-visible {
+.hq-primary:focus-visible,
+.hq-secondary:focus-visible,
+.hq-language:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -401,12 +444,14 @@ body {
   align-items: center;
   gap: 8px;
   height: 42px;
-  padding: 0 18px 0 14px;
+  padding-block: 0;
+  padding-inline: 14px 18px;
   border: 0;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
   font: inherit;
+  font-family: var(--plex-strong);
   font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
@@ -435,27 +480,58 @@ body {
   translate: 50% 0;
 }
 
+/* language of the code block the caret is in */
+.hq-language {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  inset-inline-end: 0;
+  height: 36px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.1);
+}
+.hq-card-btn.is-on ~ .hq-language {
+  display: none;
+}
+
 /* math sheet */
-.hq-sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: rgb(0 0 0 / 0.28);
+.hq-sheet::backdrop {
+  background: rgb(0 0 0 / 0.36);
   animation: hq-fade 200ms ease-out both;
 }
 .hq-sheet {
-  width: min(100%, 520px);
-  margin: 0 10px calc(10px + env(safe-area-inset-bottom));
-  padding: 18px;
+  box-sizing: border-box;
+  width: min(100vw - 20px, 520px);
+  max-height: calc(100dvh - 20px);
+  margin: auto auto calc(10px + env(safe-area-inset-bottom));
+  padding: 0;
+  color: var(--text);
   border-radius: 22px;
   background: var(--bg);
   border: 1px solid var(--border);
   box-shadow: 0 20px 60px rgb(0 0 0 / 0.25);
   animation: hq-pop 420ms var(--bounce) both;
   transform-origin: bottom center;
+}
+.hq-sheet-body {
+  padding: 18px;
+}
+.hq-math-preview {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  min-height: 64px;
+  margin-top: 10px;
+  overflow-x: auto;
+}
+.hq-sheet-actions {
+  display: flex;
+  gap: 8px;
 }
 .hq-sheet-label {
   display: block;
@@ -482,23 +558,35 @@ body {
   border-color: var(--accent);
 }
 .hq-sheet-hint {
-  margin: 8px 0 14px;
+  margin: 6px 0 14px;
   font-size: 13px;
   color: var(--muted);
 }
-.hq-primary {
-  width: 100%;
-  height: 46px;
-  border: 0;
+.hq-primary,
+.hq-secondary {
+  flex: 1;
+  min-height: 46px;
+  border: 1px solid transparent;
   border-radius: 14px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
   font: inherit;
+  font-family: var(--plex-strong);
   font-weight: 600;
   cursor: pointer;
   transition: transform 140ms ease-out;
 }
-.hq-primary:active {
+.hq-secondary {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+.hq-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.hq-primary:active,
+.hq-secondary:active {
   transform: scale(0.97);
 }
 @keyframes hq-fade {

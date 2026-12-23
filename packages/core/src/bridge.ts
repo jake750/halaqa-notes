@@ -33,30 +33,3 @@ export interface SelectionInfo {
   offset?: number;
   empty: boolean;
 }
-
-export type EditorCommand =
-  | 'bold'
-  | 'italic'
-  | 'strike'
-  | 'code'
-  | 'h1'
-  | 'h2'
-  | 'h3'
-  | 'bullet'
-  | 'ordered'
-  | 'task'
-  | 'quote'
-  | 'codeBlock'
-  | 'math'
-  | 'divider'
-  | 'undo'
-  | 'redo'
-  | 'highlight';
-
-export interface EditorState {
-  active: Partial<Record<EditorCommand, boolean>>;
-  canUndo: boolean;
-  canRedo: boolean;
-  focused: boolean;
-  words: number;
-}

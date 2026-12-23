@@ -78,6 +78,7 @@ export default function NoteScreen() {
       cancel: t.cancel,
       guest: t.guest,
       mathHint: t.mathHint,
+      mathError: t.mathError,
       tools: t.tools,
     }),
     [t],
