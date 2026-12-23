@@ -113,6 +113,11 @@ export function useGroupRefs(): GroupRef[] {
   return useYSelector(getStore().personal, (d) => listGroups(d)) ?? EMPTY;
 }
 
+/** Is this one of the person's groups, even if its notes are still loading from the device? */
+export function useIsMyGroup(groupId: string | undefined): boolean {
+  return useGroupRefs().some((g) => g.id === groupId);
+}
+
 export function useSession(groupId: string | undefined): GroupSession | undefined {
   const sessions = useSessions();
   return groupId ? sessions.find((s) => s.id === groupId) : undefined;

@@ -12,7 +12,7 @@ import { PressableScale } from '../../ui/Pressable';
 import { Screen, TAB_BAR_SPACE } from '../../ui/Screen';
 import { Section } from '../../ui/Section';
 import { T } from '../../ui/Text';
-import { radius, space, STAGGER_MS } from '../../ui/theme';
+import { MAX_STAGGER, radius, space, STAGGER_MS } from '../../ui/theme';
 import { useTheme } from '../../ui/ThemeProvider';
 
 export default function ReviewTab() {
@@ -70,7 +70,7 @@ export default function ReviewTab() {
           <View style={{ gap: space.sm }}>
             {decks.map((d, i) =>
               d.cards.length > 0 ? (
-                <Animated.View key={d.groupId} entering={FadeInDown.springify().damping(18).delay(Math.min(i + 1, 8) * STAGGER_MS)}>
+                <Animated.View key={d.groupId} entering={FadeInDown.springify().damping(18).delay(Math.min(i + 1, MAX_STAGGER) * STAGGER_MS)}>
                   <Deck deck={d} seen={d.cards.filter((card) => reviews[`${d.groupId}/${card.id}`]).length} due={dueIn.get(d.groupId) ?? 0} />
                 </Animated.View>
               ) : null,

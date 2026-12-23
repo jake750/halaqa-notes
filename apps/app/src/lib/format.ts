@@ -1,10 +1,15 @@
-import { intervalParts } from '@halaqa/core';
+import { formatInterval, intervalParts } from '@halaqa/core';
 import { arCount, enCount } from './plural';
 import type { Lang } from './strings';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+
+/** The forms that follow «قبل» and «بعد». */
+const AR_MINUTES = { one: 'دقيقة', two: 'دقيقتين', few: 'دقائق', many: 'دقيقة' };
+const AR_HOURS = { one: 'ساعة', two: 'ساعتين', few: 'ساعات', many: 'ساعة' };
+const AR_DAYS = { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يومًا', hundred: 'يوم' };
 
 /** Arabic text with the digits the rest of the interface uses (1 2 3), whatever the device prefers. */
 const LOCALE: Record<Lang, string> = { en: 'en', ar: 'ar-u-nu-latn' };
@@ -39,12 +44,12 @@ export function relativeTime(t: number, lang: Lang, now = Date.now()): string {
   if (ago < -10 * MINUTE) return shortDate(t, lang, now);
   const minutes = Math.round(ago / MINUTE);
   if (minutes < 1) return ar ? 'الآن' : 'just now';
-  if (minutes < 60) return ar ? `قبل ${arCount(minutes, { one: 'دقيقة', two: 'دقيقتين', few: 'دقائق', many: 'دقيقة' })}` : `${minutes} min ago`;
+  if (minutes < 60) return ar ? `قبل ${arCount(minutes, AR_MINUTES)}` : `${minutes} min ago`;
   const hours = Math.round(ago / HOUR);
-  if (hours < 24) return ar ? `قبل ${arCount(hours, { one: 'ساعة', two: 'ساعتين', few: 'ساعات', many: 'ساعة' })}` : `${enCount(hours, 'hour')} ago`;
+  if (hours < 24) return ar ? `قبل ${arCount(hours, AR_HOURS)}` : `${enCount(hours, 'hour')} ago`;
   const days = Math.round(ago / DAY);
   if (days === 1) return ar ? 'أمس' : 'yesterday';
-  if (days < 7) return ar ? `قبل ${arCount(days, { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يومًا' })}` : `${days} days ago`;
+  if (days < 7) return ar ? `قبل ${arCount(days, AR_DAYS)}` : `${days} days ago`;
   return shortDate(t, lang, now);
 }
 
@@ -73,17 +78,17 @@ export function fileSize(bytes: number, lang: Lang): string {
 export function waitingTime(ms: number, lang: Lang): string {
   const ar = lang === 'ar';
   const minutes = Math.max(1, Math.round(ms / MINUTE));
-  if (minutes < 60) return ar ? arCount(minutes, { one: 'دقيقة', two: 'دقيقتين', few: 'دقائق', many: 'دقيقة' }) : enCount(minutes, 'minute');
+  if (minutes < 60) return ar ? arCount(minutes, AR_MINUTES) : enCount(minutes, 'minute');
   const hours = Math.round(ms / HOUR);
-  if (hours < 24) return ar ? arCount(hours, { one: 'ساعة', two: 'ساعتين', few: 'ساعات', many: 'ساعة' }) : enCount(hours, 'hour');
+  if (hours < 24) return ar ? arCount(hours, AR_HOURS) : enCount(hours, 'hour');
   const days = Math.round(ms / DAY);
-  return ar ? arCount(days, { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يومًا', hundred: 'يوم' }) : enCount(days, 'day');
+  return ar ? arCount(days, AR_DAYS) : enCount(days, 'day');
 }
 
 /** How long until a card comes back, as shown under a grade: "10m", "3d", «10 د», «3 أيام». */
 export function interval(ms: number, lang: Lang): string {
+  if (lang !== 'ar') return formatInterval(ms);
   const { value, unit } = intervalParts(ms);
-  if (lang !== 'ar') return unit === 'now' ? 'now' : `${value}${unit}`;
   switch (unit) {
     case 'now':
       return 'الآن';

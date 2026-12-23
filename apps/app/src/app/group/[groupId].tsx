@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloudOff, MoreHorizontal, NotebookPen, Plus, Search, UserPlus, X } from '../../ui/icons';
 import { createNote, type Member } from '@halaqa/core';
-import { useGroupInfo, useGroupNotes, useGroupRefs, useMembers, usePresence, useProfile, useSession, useSync, type NoteSummary } from '../../data/hooks';
+import { useGroupInfo, useGroupNotes, useIsMyGroup, useMembers, usePresence, useProfile, useSession, useSync, type NoteSummary } from '../../data/hooks';
 import { BackupsSheet } from '../../features/BackupsSheet';
 import { GroupMenu, InviteSheet } from '../../features/GroupMenu';
 import { searchNotes } from '../../features/search';
@@ -38,7 +38,7 @@ export default function GroupScreen() {
   const insets = useSafeAreaInsets();
   const session = useSession(groupId);
   const info = useGroupInfo(groupId);
-  const listed = useGroupRefs().some((g) => g.id === groupId);
+  const mine = useIsMyGroup(groupId);
   usePageTitle(info?.name);
   const notes = useGroupNotes(groupId);
   const members = useMembers(groupId);
@@ -58,7 +58,7 @@ export default function GroupScreen() {
       <View style={{ flex: 1 }}>
         <TopBar />
         <View style={[styles.inner, { paddingHorizontal: space.xl }]}>
-          <EmptyState title={listed ? t.groupOpening : t.groupGone} body={listed ? t.groupOpeningSub : t.groupGoneSub}>
+          <EmptyState title={mine ? t.groupOpening : t.groupGone} body={mine ? t.groupOpeningSub : t.groupGoneSub}>
             <Button label={t.goHome} onPress={() => router.dismissTo('/')} />
           </EmptyState>
         </View>

@@ -20,13 +20,13 @@ import { Section } from '../../ui/Section';
 import { SyncPill } from '../../ui/SyncPill';
 import { T } from '../../ui/Text';
 import { RoundButton } from '../../ui/TopBar';
-import { radius, space, STAGGER_MS } from '../../ui/theme';
+import { MAX_STAGGER, radius, space, STAGGER_MS } from '../../ui/theme';
 import { useTheme } from '../../ui/ThemeProvider';
 
 import type { GroupRef } from '@halaqa/core';
 
 const RECENT = 6;
-const enter = (i: number) => FadeInDown.springify().damping(18).delay(Math.min(i, 8) * STAGGER_MS);
+const enter = (i: number) => FadeInDown.springify().damping(18).delay(Math.min(i, MAX_STAGGER) * STAGGER_MS);
 
 export default function Home() {
   const t = useT();
