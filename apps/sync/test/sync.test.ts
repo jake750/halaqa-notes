@@ -92,6 +92,14 @@ async function eventually(check: () => boolean, ms = 10_000) {
   }
 }
 
+async function eventuallyAsync(check: () => Promise<boolean>, ms = 15_000) {
+  const until = Date.now() + ms;
+  while (!(await check())) {
+    if (Date.now() > until) throw new Error('condition not met in time');
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
 function paragraph(text: string) {
   const p = new Y.XmlElement('paragraph');
   p.insert(0, [new Y.XmlText(text)]);
@@ -220,11 +228,70 @@ describe('sync server (real Durable Object)', () => {
     expect(notePlainText(old, id)).toBe('precious');
   });
 
+  // The test server makes backups due after seconds; a deployed one (SYNC_URL) after an hour.
+  it.runIf(process.env.SYNC_BACKUP_EVERY_MS)('backs up the group as it was before the change that made a backup due', async () => {
+    const secret = randomSecret();
+    const doc = createGroupDoc();
+    const p = connect(doc, secret);
+    await synced(p);
+    const list = async () => JSON.parse(await ask(p, 'backups', 'backups:')) as { at: number }[];
+    const id = createNote(doc, { by: 'a' });
+    noteFragment(doc, id).insert(0, [paragraph('first')]);
+    await eventuallyAsync(async () => (await list()).length === 1);
+    // Written after the first backup, saved, then the group is quiet until another backup is due.
+    noteFragment(doc, id).insert(1, [paragraph('written later')]);
+    await new Promise((r) => setTimeout(r, Number(process.env.SYNC_BACKUP_EVERY_MS) + 1_500));
+    // The first thing anyone does next is wipe the note.
+    noteFragment(doc, id).delete(0, 2);
+    await eventuallyAsync(async () => (await list()).length === 2);
+    const [newest] = await list();
+    const snap = fromBase64(await ask(p, `backup:${newest!.at}`, `backup:${newest!.at}:`));
+    expect(notePlainText(Y.createDocFromSnapshot(doc, Y.decodeSnapshotV2(snap), createGroupDoc()), id)).toBe('first\nwritten later');
+  });
+
+  it('answers at once when a backup no longer exists', async () => {
+    const secret = randomSecret();
+    const p = connect(createGroupDoc(), secret);
+    await synced(p);
+    expect(await ask(p, 'backup:123', 'backup:123:')).toBe('');
+  });
+
+  it('accepts a catch-up far bigger than 2 MB after a long offline session', async () => {
+    const secret = randomSecret();
+    const phone = createGroupDoc();
+    const id = createNote(phone, { by: 'phone', title: 'Whiteboard photos' });
+    for (let i = 0; i < 20; i++) {
+      const image = new Y.XmlElement('image');
+      image.setAttribute('src', `data:image/jpeg;base64,${randomSecret().repeat(8_000)}`);
+      noteFragment(phone, id).insert(i, [image]);
+    }
+    expect(Y.encodeStateAsUpdate(phone).length).toBeGreaterThan(3_500_000);
+    const p = connect(phone, secret);
+    await synced(p);
+    await eventuallyAsync(async () => stateVectorCovers(fromBase64(await ask(p, 'sv', 'sv:')), Y.encodeStateVector(phone)));
+    // Leaving right away still saves it: a newcomer gets every picture back from storage or memory.
+    p.destroy();
+    const laptop = createGroupDoc();
+    await synced(connect(laptop, secret));
+    await eventually(() => noteFragment(laptop, id).length === 20);
+  });
+
+  it('closes a socket that never authenticates, even if the room stays quiet', async () => {
+    // The close frame arrives after 10 s; Node reports the close once the TCP side ends, up to 10 s later.
+    const code = await new Promise<number>((resolve) => {
+      const ws = new WebSocket(`${protocol()}://${host()}/parties/group-room/${roomIdFor(randomSecret())}`);
+      ws.onclose = (e) => resolve(e.code);
+    });
+    expect(code).toBe(4401);
+  });
+
   it('closes a socket that sends an oversized frame', async () => {
     const secret = randomSecret();
     const big = new Uint8Array(3 * 1024 * 1024);
     const res = await rawSocket(roomIdFor(secret), big);
-    expect([1009, 1006, 1011]).toContain(res.code);
+    // Before the key is checked only a little is held; the socket closes instead of keeping it.
+    expect([4401, 1009, 1006, 1011]).toContain(res.code);
+    expect(res.got).toBe(0);
   });
 
   it('answers health checks and 404s unknown routes', async () => {

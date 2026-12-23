@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
  */
 let child: ChildProcess | undefined;
 
+/** Backups come due this often on the test server (an hour in production). */
+const BACKUP_EVERY_MS = 4_000;
+
 async function waitForHealth(url: string, timeoutMs: number) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
@@ -25,7 +28,8 @@ export async function setup() {
   if (process.env.SYNC_URL) return;
   const port = 8799;
   process.env.SYNC_URL = `http://127.0.0.1:${port}`;
-  child = spawn('npx', ['wrangler', 'dev', '--port', String(port), '--ip', '127.0.0.1', '--log-level', 'warn'], {
+  process.env.SYNC_BACKUP_EVERY_MS = String(BACKUP_EVERY_MS);
+  child = spawn('npx', ['wrangler', 'dev', '--port', String(port), '--ip', '127.0.0.1', '--log-level', 'warn', '--var', `BACKUP_EVERY_MS:${BACKUP_EVERY_MS}`], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     shell: process.platform === 'win32',
     stdio: ['ignore', 'inherit', 'inherit'],

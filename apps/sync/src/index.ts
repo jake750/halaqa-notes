@@ -10,14 +10,23 @@ export interface Env {
   CONNECT_LIMITER?: RateLimit;
   /** Comma-separated browser origins allowed to open sockets. Native apps send no Origin. */
   ALLOWED_ORIGINS?: string;
+  /** Milliseconds between backups. Only the tests set it; the default is an hour. */
+  BACKUP_EVERY_MS?: string;
 }
 
-/** SQLite-backed DOs cap a single value at 2 MB; store the doc in 512 KB chunks. */
+/** The doc is stored in 512 KB chunks, well under the size cap of one SQLite value. */
 const CHUNK_BYTES = 512 * 1024;
-/** Largest single WebSocket frame we accept (a long offline session's catch-up fits). */
-const MAX_FRAME_BYTES = 2 * 1024 * 1024;
 /** Past this encoded size a group becomes read-only, so one room can't exhaust DO memory. */
 const MAX_DOC_BYTES = 24 * 1024 * 1024;
+/**
+ * Largest single frame a member may send. A device's catch-up after a long offline session
+ * is one frame, so it must fit whatever the group itself may hold: with a smaller cap the
+ * socket closed, the device reconnected, sent the same frame again, and never synced.
+ * (Cloudflare accepts up to 32 MiB per received message.)
+ */
+const MAX_FRAME_BYTES = MAX_DOC_BYTES;
+/** Bytes a socket may send before it proves it knows the key (a state vector and a caret fit easily). */
+const MAX_HELD_BYTES = 256 * 1024;
 /** Devices connected to one group at the same time. */
 const MAX_CONNECTIONS = 64;
 /** Messages per connection per 10 s window (typing sends a few per second). */
@@ -29,6 +38,8 @@ const COMPACT_AFTER_ROWS = 200;
 /** Server-side backups: at most one per hour of activity, the last 72 kept. */
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
 const BACKUPS_KEPT = 72;
+/** After a failed save, try again this much later even if nobody types. */
+const SAVE_RETRY_MS = 5_000;
 
 interface ConnState {
   authed?: boolean;
@@ -53,10 +64,21 @@ export class GroupRoom extends YServer<Env> {
   static override callbackOptions = { debounceWait: 1500, debounceMaxWait: 8000 };
 
   /** Messages a socket sent before its auth message (held, then replayed in order). */
-  private held = new Map<string, WSMessage[]>();
+  private held = new Map<string, { messages: WSMessage[]; bytes: number }>();
+  /** Closes a socket that never authenticates, even if nothing else happens in the room. */
+  private authTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private windows = new Map<string, { start: number; count: number }>();
   private pendingUpdates: Uint8Array[] = [];
   private docBytes = 0;
+  /** Mirrors of the tables, read once at start so a save doesn't have to count rows. */
+  private hasBase = false;
+  private logRows = 0;
+  private savedAt = 0;
+  private lastBackupAt = 0;
+  private readonly backupEvery = Number(this.env.BACKUP_EVERY_MS) || BACKUP_EVERY_MS;
+  /** The group as it was before the first change after a backup came due. */
+  private beforeChange: Uint8Array | null = null;
+  private retry: ReturnType<typeof setTimeout> | null = null;
 
   /** SQLite in the DO. Blobs go in as Uint8Array views, which the runtime accepts. */
   private q<T extends Record<string, SqlStorageValue>>(query: string, ...args: unknown[]) {
@@ -72,8 +94,16 @@ export class GroupRoom extends YServer<Env> {
         'CREATE TABLE IF NOT EXISTS doc_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); ' +
         'CREATE TABLE IF NOT EXISTS backups (at INTEGER PRIMARY KEY, snap BLOB NOT NULL, bytes INTEGER NOT NULL);',
     );
-    await super.onStart();
+    this.hasBase = Number(this.q<{ n: number }>('SELECT COUNT(*) AS n FROM doc_chunks').one().n) > 0;
+    this.logRows = Number(this.q<{ n: number }>('SELECT COUNT(*) AS n FROM doc_updates').one().n);
+    this.lastBackupAt = Number(this.q<{ at: number | null }>('SELECT MAX(at) AS at FROM backups').one().at ?? 0);
     this.docBytes = Number(this.meta('bytes') ?? 0);
+    this.savedAt = Number(this.meta('savedAt') ?? 0);
+    await super.onStart();
+    this.document.on('beforeTransaction', () => {
+      if (this.beforeChange || this.savedAt <= this.lastBackupAt || Date.now() - this.lastBackupAt < this.backupEvery) return;
+      this.beforeChange = Y.encodeSnapshotV2(Y.snapshot(this.document));
+    });
     this.document.on('update', (update: Uint8Array) => {
       this.pendingUpdates.push(update);
     });
@@ -105,45 +135,71 @@ export class GroupRoom extends YServer<Env> {
    * COMPACT_AFTER_ROWS saves the whole doc is rewritten once and the log cleared.
    */
   override async onSave(): Promise<void> {
-    const pending = this.pendingUpdates.splice(0);
-    if (pending.length === 0) return;
-    const logRows = Number(this.q<{ n: number }>('SELECT COUNT(*) AS n FROM doc_updates').one().n);
-    const hasBase = Number(this.q<{ n: number }>('SELECT COUNT(*) AS n FROM doc_chunks').one().n) > 0;
+    const count = this.pendingUpdates.length;
+    if (count === 0) return;
     const now = Date.now();
-    this.ctx.storage.transactionSync(() => {
-      if (!hasBase || logRows + 1 >= COMPACT_AFTER_ROWS) {
-        const full = Y.encodeStateAsUpdate(this.document);
-        this.docBytes = full.length;
-        this.q('DELETE FROM doc_chunks');
-        this.q('DELETE FROM doc_updates');
-        for (let i = 0, idx = 0; i < full.length; i += CHUNK_BYTES, idx++) {
-          this.q('INSERT INTO doc_chunks (idx, data) VALUES (?, ?)', idx, full.subarray(i, i + CHUNK_BYTES));
-        }
-      } else {
-        const merged = Y.mergeUpdates(pending);
-        this.docBytes += merged.length;
-        this.q('INSERT INTO doc_updates (data) VALUES (?)', merged);
-      }
-      this.q("INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('bytes', ?), ('savedAt', ?)", String(this.docBytes), String(now));
-      this.backupIfDue(now);
-    });
+    // One small row per save; the whole doc again when the log is long or a big catch-up arrived.
+    let log: Uint8Array | null = this.hasBase && this.logRows + 1 < COMPACT_AFTER_ROWS ? Y.mergeUpdates(this.pendingUpdates) : null;
+    if (log && log.length > CHUNK_BYTES) log = null;
+    const full = log ? null : Y.encodeStateAsUpdate(this.document);
+    const bytes = full ? full.length : this.docBytes + (log?.length ?? 0);
+    const backup = this.beforeChange
+      ? { at: this.savedAt, snap: this.beforeChange }
+      : this.lastBackupAt === 0
+        ? { at: now, snap: Y.encodeSnapshotV2(Y.snapshot(this.document)) }
+        : null;
+    try {
+      this.ctx.storage.transactionSync(() => {
+        if (full) this.writeBase(full);
+        else this.q('INSERT INTO doc_updates (data) VALUES (?)', log);
+        this.q("INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('bytes', ?), ('savedAt', ?)", String(bytes), String(now));
+        if (backup) this.writeBackup(backup.at, backup.snap);
+      });
+    } catch (e) {
+      // Nothing was written and nothing is forgotten: the same updates go into the next try.
+      this.retry ??= setTimeout(() => {
+        this.retry = null;
+        void this.onSave().catch((err) => console.error('failed to persist:', err));
+      }, SAVE_RETRY_MS);
+      throw e;
+    }
+    const wasFull = this.isReadOnly();
+    this.pendingUpdates.splice(0, count);
+    this.logRows = full ? 0 : this.logRows + 1;
+    this.hasBase = true;
+    this.docBytes = bytes;
+    this.savedAt = now;
+    if (backup) {
+      this.lastBackupAt = backup.at;
+      this.beforeChange = null;
+    }
+    // Tell the devices that are connected right now, not only the ones that join later.
+    if (!wasFull && this.isReadOnly()) this.broadcastCustomMessage('full');
+  }
+
+  /** Replace everything stored with the whole doc, in chunks. */
+  private writeBase(full: Uint8Array): void {
+    this.q('DELETE FROM doc_chunks');
+    this.q('DELETE FROM doc_updates');
+    for (let i = 0, idx = 0; i < full.length; i += CHUNK_BYTES, idx++) {
+      this.q('INSERT INTO doc_chunks (idx, data) VALUES (?, ?)', idx, full.subarray(i, i + CHUNK_BYTES));
+    }
   }
 
   /**
    * With gc off, a Yjs snapshot (state vector + delete set, a few hundred bytes) is
    * enough to rebuild the whole group as it was. If a member deletes everything, any
-   * member can restore the group from one of these.
+   * member can restore the group from one of these. A backup holds the group as it was
+   * *before* the change that made it due: otherwise wiping a group that had been quiet
+   * for an hour would back up the empty group.
    */
-  private backupIfDue(now: number): void {
-    const last = this.q<{ at: number | null }>('SELECT MAX(at) AS at FROM backups').one().at;
-    if (last && now - Number(last) < BACKUP_EVERY_MS) return;
-    const snap = Y.encodeSnapshotV2(Y.snapshot(this.document));
-    this.q('INSERT OR REPLACE INTO backups (at, snap, bytes) VALUES (?, ?, ?)', now, snap, this.docBytes);
+  private writeBackup(at: number, snap: Uint8Array): void {
+    this.q('INSERT OR REPLACE INTO backups (at, snap, bytes) VALUES (?, ?, ?)', at, snap, this.docBytes);
     this.q('DELETE FROM backups WHERE at NOT IN (SELECT at FROM backups ORDER BY at DESC LIMIT ?)', BACKUPS_KEPT);
   }
 
   /** Over the size cap the group only accepts reads, so it can never grow past DO memory. */
-  override isReadOnly(_connection: Connection): boolean {
+  override isReadOnly(_connection?: Connection): boolean {
     return this.docBytes > MAX_DOC_BYTES;
   }
 
@@ -170,7 +226,14 @@ export class GroupRoom extends YServer<Env> {
       conn.close(4413, 'group is busy');
       return;
     }
-    conn.setState({ authed: false, openedAt: Date.now() } satisfies ConnState);
+    conn.setState({ authed: false, openedAt: now } satisfies ConnState);
+    this.authTimers.set(
+      conn.id,
+      setTimeout(() => {
+        this.forget(conn.id);
+        if (!(conn.state as ConnState | null)?.authed) conn.close(4401, 'auth required');
+      }, AUTH_DEADLINE_MS),
+    );
     // The normal Yjs handshake (YServer.onConnect) runs only after `auth:` arrives.
   }
 
@@ -190,30 +253,43 @@ export class GroupRoom extends YServer<Env> {
         this.authenticate(conn, message.slice('__YPS:auth:'.length));
         return;
       }
-      const held = this.held.get(conn.id) ?? [];
-      if (Date.now() - (state.openedAt ?? 0) > AUTH_DEADLINE_MS || held.length >= 8) {
-        this.held.delete(conn.id);
+      const held = this.held.get(conn.id) ?? { messages: [], bytes: 0 };
+      if (Date.now() - (state.openedAt ?? 0) > AUTH_DEADLINE_MS || held.messages.length >= 8 || held.bytes + size > MAX_HELD_BYTES) {
+        this.forget(conn.id);
         conn.close(4401, 'auth required');
         return;
       }
-      held.push(message);
+      held.messages.push(message);
+      held.bytes += size;
       this.held.set(conn.id, held);
+      return;
+    }
+    if (size > CHUNK_BYTES && this.docBytes + size > MAX_DOC_BYTES) {
+      // Applying it could push the room past its memory. The edits stay on the device, which says so.
+      this.sendCustomMessage(conn, 'full');
       return;
     }
     super.onMessage(conn, message);
   }
 
+  /** Drop what is kept for a socket that has authenticated or gone. */
+  private forget(connId: string): void {
+    this.held.delete(connId);
+    clearTimeout(this.authTimers.get(connId) ?? null);
+    this.authTimers.delete(connId);
+  }
+
   private authenticate(conn: Connection, key: string): void {
+    const held = this.held.get(conn.id)?.messages ?? [];
+    this.forget(conn.id);
     if (!verifyRoomKey(this.name, key)) {
-      this.held.delete(conn.id);
       conn.close(4401, 'invalid key');
       return;
     }
     conn.setState((prev: ConnState | null) => ({ ...prev, authed: true }));
     this.sendCustomMessage(conn, 'auth:ok');
     super.onConnect(conn, {} as ConnectionContext);
-    for (const message of this.held.get(conn.id) ?? []) super.onMessage(conn, message);
-    this.held.delete(conn.id);
+    for (const message of held) super.onMessage(conn, message);
     if (this.isReadOnly(conn)) this.sendCustomMessage(conn, 'full');
   }
 
@@ -221,7 +297,7 @@ export class GroupRoom extends YServer<Env> {
    * Custom messages from authenticated devices:
    *   sv           -> sv:<base64 state vector>  (lets a device confirm the server has its edits)
    *   backups      -> backups:<json [{at, bytes}]>
-   *   backup:<at>  -> backup:<at>:<base64 snapshot>
+   *   backup:<at>  -> backup:<at>:<base64 snapshot>  (empty when that backup is gone)
    */
   override onCustomMessage(conn: Connection, message: string): void {
     if (!(conn.state as ConnState | null)?.authed) return;
@@ -233,14 +309,17 @@ export class GroupRoom extends YServer<Env> {
     } else if (message.startsWith('backup:')) {
       const at = Number(message.slice('backup:'.length));
       const row = this.q<{ snap: ArrayBuffer }>('SELECT snap FROM backups WHERE at = ?', at).toArray()[0];
-      if (row) this.sendCustomMessage(conn, `backup:${at}:${toBase64(new Uint8Array(row.snap))}`);
+      this.sendCustomMessage(conn, `backup:${at}:${row ? toBase64(new Uint8Array(row.snap)) : ''}`);
     }
   }
 
   override onClose(connection: Connection, code: number, reason: string, wasClean: boolean): void {
-    this.held.delete(connection.id);
+    this.forget(connection.id);
     this.windows.delete(connection.id);
     super.onClose(connection, code, reason, wasClean);
+    // The last device left: save now instead of after the debounce, while the room is surely awake.
+    for (const other of this.getConnections()) if (other.id !== connection.id) return;
+    void this.onSave().catch((err) => console.error('failed to persist:', err));
   }
 
   private withinRate(connId: string): boolean {

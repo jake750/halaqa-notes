@@ -11,8 +11,9 @@
   "vars": {
     "ALLOWED_ORIGINS": "https://halaqa-notes.fourat750.workers.dev"
   },
-  // Connection attempts per IP per minute (Workers rate-limiting binding, free plan).
-  "ratelimits": [{ "name": "CONNECT_LIMITER", "namespace_id": "4201", "simple": { "limit": 60, "period": 60 } }],
+  // Connection attempts per IP per minute (Workers rate-limiting binding, free plan). A device opens one
+  // socket per group and a whole classroom can share one address, so the limit leaves room for both.
+  "ratelimits": [{ "name": "CONNECT_LIMITER", "namespace_id": "4201", "simple": { "limit": 600, "period": 60 } }],
   // Logs never see group keys: the key travels in the first WebSocket message, not the URL.
   "observability": { "enabled": true }
 }
