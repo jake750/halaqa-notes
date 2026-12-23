@@ -1,6 +1,6 @@
 import { Text as RNText, type TextProps, type TextStyle } from 'react-native';
 import { textDirection } from '../lib/format';
-import { font, type } from './theme';
+import { font, tailRoom, type } from './theme';
 import { useTheme } from './ThemeProvider';
 
 type Variant = keyof typeof type;
@@ -23,6 +23,11 @@ export function T({ variant = 'body', tone = 'text', weight, align, style, ...re
   const { c, lang } = useTheme();
   const own = typeof rest.children === 'string' ? textDirection(rest.children) : null;
   const v = type[variant];
+  const lines = rest.numberOfLines ?? 0;
+  const tail = lines > 0 ? tailRoom(v.size, v.line) : 0;
+  // One line gets the room under it without moving what follows. More lines get it between them:
+  // under the last one, the top of the hidden next line would show.
+  const roomy = lines > 1 && (lang === 'ar' || own === 'rtl');
   const color = {
     text: c.text,
     muted: c.muted,
@@ -37,7 +42,8 @@ export function T({ variant = 'body', tone = 'text', weight, align, style, ...re
       {...rest}
       style={[
         font(weight ?? v.weight, lang === 'ar'),
-        { fontSize: v.size, lineHeight: v.line, letterSpacing: lang === 'ar' ? 0 : v.tracking, color, textAlign: align ?? (lang === 'ar' ? 'right' : 'left'), writingDirection: own ?? 'auto' },
+        { fontSize: v.size, lineHeight: roomy ? v.line + tail * 2 : v.line, letterSpacing: lang === 'ar' ? 0 : v.tracking, color, textAlign: align ?? (lang === 'ar' ? 'right' : 'left'), writingDirection: own ?? 'auto' },
+        lines === 1 ? { paddingBottom: tail, marginBottom: -tail } : null,
         style,
       ]}
     />

@@ -106,6 +106,15 @@ export const type = {
   micro: { size: 11, line: 14, weight: 600 as Weight, tracking: 0.2 },
 };
 
+/**
+ * How far the tail of an Arabic letter hangs below its line. The dots of a final «ي» sit 0.45 em
+ * under the baseline, and text cut to a number of lines is clipped at the line: «الخلوي» became «الخلوى».
+ */
+export function tailRoom(size: number, line: number): number {
+  const lineBottom = 0.275 * size + (line - 1.3 * size) / 2; // Plex: 1.025 em above the baseline, 0.275 below
+  return Math.max(0, Math.ceil(0.45 * size - lineBottom));
+}
+
 /** Motion tokens (Reanimated springs) — the single source of truth for movement. */
 export const springs = {
   bounce: { damping: 14, stiffness: 420, mass: 1 },
